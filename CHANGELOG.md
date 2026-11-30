@@ -2,7 +2,7 @@
 
 ## 0.25.2 — 2026-11-30 (Mundo: panel "Hoy" en porcentaje)
 - El panel lateral "Hoy" muestra solo la variación % del día (se quitó la columna de variación en unidades). En tasas (US3M, 5Y, 10Y, 30Y)
-  es la variación % del rendimiento contra el cierre anterior; los pb quedan en el tooltip.
+  la variación va en puntos básicos.
 
 ## 0.25.1 — 2026-11-30 (Arreglo: Mundo no cargaba; Sostenibilidad lenta)
 - **Mundo** respondía 500 "Invalid time value": durante la rueda A3 manda el UST$T con `date: null` y se usaba "null" como fecha. Ahora la
