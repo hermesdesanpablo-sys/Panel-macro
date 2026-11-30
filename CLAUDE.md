@@ -38,7 +38,9 @@ api/_lib/ssga.js            State Street: planilla de productos SPDR (P/E FY1, P
 api/_lib/sources/sust.js    Sostenibilidad: FMI WEO (API SDMX) + Banco Mundial (WDI). Payload propio: countries[].rows por año
 api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): readFirstSheet / readSheet(buf, n)
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
-api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect)
+api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
+api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
+api/_lib/store.js           Guardado chico entre pedidos: Runtime Cache de Vercel (@vercel/functions); Map en memoria fuera de Vercel
 api/_lib/officialActuals.js Dato oficial fuera de EE.UU. para el calendario: StatCan (CA), ONS (UK), BCE y Eurostat (EZ), BoJ (JP)
 api/_lib/latamCal.js        Inflación de AR, BR, CL, CO y MX para el calendario (fecha oficial + encuesta del banco central + dato oficial)
 api/_lib/sources/pair.js    Comparar: cociente de ETF MSCI (con dividendos, 10 años), velas semanales, z de 3/5/10 años, tendencia y P/E relativo (?c=pair&a=&b=); matriz de pares (?c=pairs)
@@ -311,6 +313,20 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - Semana siguiente: `US_NEXT` en cal.js (release de FRED → títulos, hora oficial ET, unidad). Sin durables (release 95 mezcla anticipo y órdenes de fábrica).
   Ventana: domingo de la semana en curso (ET) + 13 días. Monedas excluidas en `EXCLUDE` (AUD).
 - Licitaciones: historia por tipo con `TA_WS/securities/auctioned?type=Note|Bond|TIPS|FRN&days=400` (el endpoint `search` responde 500).
+- Myfxbook (`myfxbook.js`): `https://www.myfxbook.com/rss/forex-economic-calendar-events`, RSS público con los eventos del **día en curso (GMT)** de
+  todos los países: título "<País> <Evento>", impacto como clase del ícono (`sprite-high|medium|low-impact`), anterior, consenso y dato real.
+  Se empareja con Forex Factory por país (adjetivo German/French/Italian/Spanish → país; sin adjetivo = Euro Area), ±18 h, misma frecuencia
+  (m/m, y/y, q/q), nombre canónico (`canon`: CPI = Inflation Rate, NFP, claims, PMI NBS…) y el anterior como desempate. Completa el dato real
+  (cuando no hay fuente oficial) y el consenso faltante; el impacto final es el mayor entre Forex Factory, Myfxbook e `IMPACT_UP` (cal.js).
+  Suma los eventos de impacto medio/alto de BRL, MXN, CLP, COP, ARS, PEN e INR (sin decisiones de tasa ni la inflación que ya trae latamCal).
+  Como el RSS solo trae el día, cada día leído se guarda en el Runtime Cache de Vercel 16 días (`store.js`, clave `mfx:v1:<AAAA-MM-DD>`):
+  es caché con desalojo, no base de datos; si se pierde, ese día queda sin el dato de Myfxbook.
+- Descartados para el calendario: TradingView (403), Trading Economics (la cuenta guest se discontinuó, 410), Forex Factory semana siguiente (404).
+
+### Notas de Noticias
+- Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,
+  movimiento extremo de mercado, escalada geopolítica, renuncia, "breaking", o la misma noticia en ≥3 medios. Se resalta en la UI con etiqueta
+  "Alto impacto" (motivo en el tooltip) y hay un filtro "Solo alto impacto".
 
 ### Notas de la Agenda
 - `calendar.js`: `POLICY_MEETINGS` (bancos centrales) y `DATA_RELEASES` (IPC y PIB) con la fuente de cada calendario;

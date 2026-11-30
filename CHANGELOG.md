@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.25.0 — 2026-11-30 (Noticias de alto impacto; calendario con dato real y consenso de Myfxbook)
+- **Noticias:** los titulares de alto impacto se resaltan (fondo, borde, título en negrita y etiqueta "Alto impacto" con el motivo) y hay un filtro
+  "Solo alto impacto". Criterio: decisión o señal de tasa, dato con sorpresa, movimiento extremo de mercado, geopolítica, renuncias, última
+  hora o la misma noticia en 3 medios o más (~5% de los titulares).
+- **Calendario: dato real.** Myfxbook (RSS público del día) completa el dato donde no hay fuente oficial: PMI (China, Chicago), IPC preliminar
+  de Alemania e Italia, ventas minoristas, construcción en Japón, confianza, etc. Cada día leído se guarda en el Runtime Cache de Vercel
+  para que el dato no se pierda al cambiar el día.
+- **Calendario: esperado.** Si Forex Factory no trae consenso, se usa el de Myfxbook.
+- **Calendario: más indicadores de impacto alto y medio.** Impacto = el mayor entre Forex Factory, Myfxbook y una lista propia de indicadores
+  clave (pedidos de desempleo, ADP, JOLTS, PPI, precios del ISM, Chicago PMI, PMI oficial de China, IPC flash de la Eurozona, Tankan…).
+  Se suman los eventos de impacto medio/alto de América Latina e India (desempleo, PIB, producción industrial, Focus…).
+- Verificado: calendario contra las fuentes reales (China PMI 49,4, IPC Alemania −0,5% m/m, Chicago PMI 57,4, PIB de India 7,9%);
+  `npm test` OK (emparejado Myfxbook ↔ Forex Factory, guardado por día, impacto, noticias de alto impacto); `npm run build` OK; capturas.
+
 ## 0.24.0 — 2026-11-27 (Colombia: todo desde Suameca + Encuesta de expectativas del BanRep)
 - **Tasa de política, IBR e inflación de vuelta:** el SDMX del BanRep (totoro) responde "Sitio en Mantenimiento" y el panel había quedado
   sin esos datos. Ahora todo sale de Suameca: tasa de política (serie 59, 12,25%), IPC a/a (15270, 6,30% oct-26), meta (853), IBR overnight

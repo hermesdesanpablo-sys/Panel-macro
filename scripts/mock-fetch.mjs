@@ -279,6 +279,21 @@ export async function mockFetch(input, init = {}) {
       { title: 'Bank Holiday', country: 'JPY', date: at(30), impact: 'Holiday', forecast: '', previous: '' },
     ]);
   }
+  // Myfxbook: RSS del calendario del día (GMT) con anterior, consenso y dato real; impacto como clase del ícono.
+  if (url.host === 'www.myfxbook.com' && u.includes('/rss/forex-economic-calendar-events')) {
+    const gmt = (h) => new Date(Date.now() + h * 3600e3).toUTCString().replace(/:\d\d GMT$/, ' GMT');
+    const esc = (x) => x.replace(/&/g, '&#38;').replace(/</g, '&#60;').replace(/>/g, '&#62;').replace(/"/g, '&#34;').replace(/'/g, '&#39;');
+    const item = (title, h, imp, prev, cons, act) => `<item><title>${title}</title><link>https://www.myfxbook.com/forex-economic-calendar/x/${encodeURIComponent(title)}</link><pubDate>${gmt(h)}</pubDate><description>${esc(
+      `<table><tr><th>Time left</th><th>Impact</th><th>Previous</th><th>Consensus</th><th>Actual</th></tr><tr><td>-10 seconds</td><td><span class="sprite sprite-common sprite-${imp}-impact"></span></td><td> ${prev} </td><td> ${cons} </td><td> ${act} </td></tr></table>`)}</description></item>`;
+    return text(`<?xml version="1.0"?><rss version="2.0"><channel><title>Calendar Events</title>
+      ${item('Germany Ifo Business Climate', -3, 'medium', '90.2', '90.5', '91.2')}
+      ${item('Brazil Unemployment Rate', -1, 'medium', '5.6%', '5.5%', '5.4%')}
+      ${item('Mexico Interest Rate Decision', -1, 'high', '7.00%', '6.75%', '6.75%')}
+      ${item('India GDP Growth Rate YoY', -1, 'high', '7.8%', '7.6%', '7.9%')}
+      ${item('Albania Flag Day', -1, 'none', '', '', '')}
+      ${item('Chile Copper Production YoY', -1, 'low', '-15.1%', '-11.0%', '-7.2%')}
+    </channel></rss>`);
+  }
   // StatCan WDS (POST con vectores) y ONS (series temporales): dato publicado hoy, con fecha de publicación.
   if (url.host === 'www150.statcan.gc.ca' && u.includes('getDataFromVectorsAndLatestNPeriods')) {
     const body = JSON.parse(init.body || '[]');

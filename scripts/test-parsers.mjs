@@ -82,7 +82,14 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     const cpi = by(/^CPI m\/m$/), rs = by(/^Retail Sales/), cl = by(/Claims/), ifo = p.events.find((e) => /ifo/.test(e.title)), auct = p.events.filter((e) => e.kind === 'auct');
     if (!cpi?.actual || !/%$/.test(cpi.actual) || !cpi.surprise || !/FRED CPIAUCSL/.test(cpi.actualSrc)) problems.push('calendario: dato real de EE.UU. (FRED) o sorpresa');
     if (rs?.actual) problems.push('calendario: no debe tomar un dato de FRED publicado antes del evento');
-    if (cl?.actual || ifo?.actual) problems.push('calendario: evento futuro o sin fuente con dato real');
+    if (cl?.actual) problems.push('calendario: evento futuro con dato real');
+    // Myfxbook: dato del ifo (sin fuente oficial), eventos de monedas que Forex Factory no cubre (sin decisiones de tasa ni impacto bajo) e impacto propio.
+    if (ifo?.actual !== '91.2' || ifo?.surprise?.diff !== 0.7 || !/Myfxbook/.test(ifo?.actualSrc || '')) problems.push(`calendario: dato de Myfxbook (${ifo?.actual})`);
+    const brl = p.events.find((e) => e.ccy === 'BRL' && e.title === 'Unemployment Rate'), inr = p.events.find((e) => e.ccy === 'INR' && e.title === 'GDP Growth Rate y/y');
+    if (brl?.actual !== '5.4%' || brl?.forecast !== '5.5%' || inr?.impact !== 'high' || inr?.flag !== 'in') problems.push('calendario: eventos de Myfxbook de BRL/INR');
+    if (p.events.some((e) => e.ccy === 'MXN' && /Rate Decision/.test(e.title)) || p.events.some((e) => /Copper/.test(e.title))) problems.push('calendario: Myfxbook no debe sumar decisiones de tasa ni eventos de impacto bajo');
+    if (cl?.impact !== 'medium' || cpi?.impact !== 'high') problems.push('calendario: impacto propio (pedidos de desempleo = medio)');
+    if (!p.errors.every((e) => !/Myfxbook/.test(e.source))) problems.push('calendario: error de Myfxbook');
     const two = auct.find((e) => /^2-Year Note/.test(e.title));
     // Esperado = promedio de las 6 previas (2,52…2,62 → 2,57), sin la 7.ª (9,99); anterior = la del mes previo; dato = resultado de TreasuryDirect.
     if (!two || two.forecast !== 'BTC 2.57' || !/4\.690% · BTC 2\.52/.test(two.previous || '') || !/4\.700% · BTC 2\.65/.test(two.actual || '')) problems.push(`calendario: licitación 2Y (${two?.actual} | ${two?.forecast} | ${two?.previous})`);
@@ -307,6 +314,38 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const emeBuf = Buffer.from(await (await mockFetch('https://suameca.banrep.gov.co/archivos/encuestas/x/series_historicas.xlsx')).arrayBuffer());
   assert.throws(() => readSheetsByName(emeBuf, ['NO EXISTE']), /faltan las hojas NO EXISTE/);
   console.log('✓ Colombia: Suameca + EME');
+}
+// Myfxbook: emparejar con Forex Factory, guardado por día y titulares de alto impacto.
+{
+  const { matchMfx, parseMyfxbook, myfxbookEvents, canon } = await import('../api/_lib/myfxbook.js');
+  const T = '2026-11-30T13:00:00.000Z';
+  const L = [
+    { country: 'Germany', title: 'Inflation Rate MoM', time: T, previous: '-0.2%' }, { country: 'Germany', title: 'Harmonised Inflation Rate MoM', time: T, previous: '-0.1%' },
+    { country: 'Germany', title: 'Inflation Rate YoY', time: T, previous: '2.8%' }, { country: 'Canada', title: 'GDP MoM', time: T, previous: '0.0%' },
+    { country: 'Canada', title: 'GDP MoM', time: T, previous: '-0.3%' }, { country: 'China', title: 'NBS Manufacturing PMI', time: T, previous: '49.3' },
+    { country: 'Euro Area', title: 'Inflation Rate YoY Flash', time: T, previous: '4.0%' },
+  ];
+  const m = (ccy, title, previous) => matchMfx({ ccy, title, time: '2026-11-30T07:29:00.000Z', previous }, L);
+  assert.equal(m('EUR', 'German Prelim CPI m/m', '-0.2%')?.title, 'Inflation Rate MoM', 'alemán: IPC m/m, no el armonizado ni el a/a');
+  assert.equal(m('CAD', 'GDP m/m', '-0.3%')?.previous, '-0.3%', 'Canadá: el anterior desempata entre dos "GDP m/m"');
+  assert.equal(m('CNY', 'Manufacturing PMI', '49.3')?.title, 'NBS Manufacturing PMI');
+  assert.equal(m('EUR', 'CPI Flash Estimate y/y', '4.0%')?.country, 'Euro Area', 'sin adjetivo = Eurozona');
+  assert.equal(m('EUR', 'German Ifo Business Climate', '90.2'), null, 'sin evento parecido → null');
+  assert.ok(canon('Prelim UoM Consumer Sentiment').has('umichsent') && canon('Michigan Consumer Sentiment Prel').has('umichsent'));
+  const xml = await (await mockFetch('https://www.myfxbook.com/rss/forex-economic-calendar-events')).text();
+  const parsed = parseMyfxbook(xml);
+  assert.ok(parsed.length === 5 && !parsed.some((e) => /Albania/.test(e.title)) && parsed.find((e) => e.ccy === 'BRL')?.impact === 'medium', 'Myfxbook: países del panel con impacto');
+  const day = parsed[0].time.slice(0, 10);
+  await myfxbookEvents([day]);
+  const kept = await myfxbookEvents([day], { fetchRss: false });
+  assert.equal(kept.events.length, 5, 'Myfxbook: el día leído queda guardado');
+  const { highImpact } = await import('../api/_lib/sources/news.js');
+  assert.ok(highImpact({ title: 'Fed cuts rates by 25 basis points', tags: ['cb'] }).includes('Tasa de interés'));
+  assert.ok(highImpact({ title: 'Copom mantém a Selic em 15%', tags: ['cb'] }).length);
+  assert.equal(highImpact({ title: 'XRP Price Prediction as BoJ Signals Rate Hike', tags: ['cb'] }).length, 0, 'ruido: predicciones de precio');
+  assert.equal(highImpact({ title: 'European petrol prices near Iran war lows', tags: ['mkts'] }).length, 0, '"war" solo no alcanza');
+  assert.ok(highImpact({ title: 'Lagarde speaks on outlook', tags: ['cb'] }, 3).includes('En 3 medios'));
+  console.log('✓ Myfxbook (emparejado, guardado) y noticias de alto impacto');
 }
 // Fed: método FedWatch con una tira sintética (+25 pb en la 1.ª reunión, ~50% de +25 en la 2.ª) y el payload de EE.UU.
 {
