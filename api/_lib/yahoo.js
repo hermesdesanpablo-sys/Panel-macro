@@ -44,7 +44,8 @@ export function perf(series) {
   const prev = series.length > 1 ? series[series.length - 2] : null;
   const y = p.d.slice(0, 4);
   const ytdBase = valueAt(series, `${Number(y) - 1}-12-31`);
-  const mtdBase = valueAt(series, iso(new Date(new Date(p.d.slice(0, 8) + '01').getTime() - 864e5)));
+  const m0 = Date.parse(`${p.d.slice(0, 8)}01T00:00:00Z`);
+  const mtdBase = Number.isFinite(m0) ? valueAt(series, iso(new Date(m0 - 864e5))) : null;
   const pct = (b) => (b ? (p.v / b.v - 1) * 100 : null);
   return { last: p.v, date: p.d, d1: pct(prev), mtd: pct(mtdBase), ytd: pct(ytdBase), y1: pct(series[0]) };
 }

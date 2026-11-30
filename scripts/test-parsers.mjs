@@ -463,6 +463,9 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(ars.perf.last === 1605.5 && ars.perf.d1 === 0.31 && ars.quoteLabel === 'UST$T (A3)' && ars.spark.length > 10, 'USDARS: UST$T de A3 con historia del A3500');
   const { a3Dollar, parseSnapshot } = await import('../api/_lib/a3.js');
   const pre = a3Dollar({ totals: [{ id: 'UST$T000', value: 0, variation: 0 }, { id: 'BCRACOM3500', value: 1600, variation: -0.5, date: '2026-11-26T00:00:00' }] });
+  // Durante la rueda A3 manda el UST$T con date null: la fecha es hoy (Buenos Aires), no "null" (tiraba toda la vista Mundo).
+  const live = a3Dollar({ totals: [{ id: 'UST$T000', value: 1610, variation: 0.31, date: null }] });
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(live.date), `A3 sin fecha: ${live.date}`);
   assert.ok(pre.label === 'A3500 (BCRA)' && pre.last === 1600, 'sin operaciones de UST$T: A3500 rotulado');
   assert.equal(parseSnapshot('event: status\ndata: {}\n\nevent: snapshot\ndata: {"stream":"Dashboard","data":{"totals":[]}}\n\n').totals.length, 0);
   console.log('✓ Mundo: monedas contra el cierre anterior de Yahoo; USDARS de A3');

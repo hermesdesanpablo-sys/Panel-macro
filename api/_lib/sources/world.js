@@ -140,7 +140,7 @@ export default async function world() {
   // USDARS desde A3 (UST$T; si no operó hoy, el A3500 del BCRA). Historia y variaciones largas sobre el A3500 oficial.
   const a3 = d['A3 dólar UST$T'], a3500 = d['BCRA A3500'];
   const ars = rows.find((r) => r.ticker === 'ARS=X');
-  if (ars && a3) {
+  if (ars && a3) try {
     const hist = (a3500 || []).filter((p) => p.d < a3.date);
     const series = [...hist, { d: a3.date, v: a3.last }];
     const p = perf(series) || {};
@@ -149,6 +149,9 @@ export default async function world() {
       spark: series.filter((_, i) => i % 3 === 0 || i === series.length - 1),
       quoteLabel: a3.label, quoteSource: `${a3.source}; historia: BCRA A3500`, quoteUrl: A3_PAGE,
     });
+  } catch (e) {
+    // Un dato raro de A3 no puede tirar toda la vista Mundo: queda el USDARS de Yahoo y se avisa.
+    errors.push({ source: 'A3 dólar UST$T', message: e.message });
   }
   const S = (t) => d[`Yahoo ${t}`] || [];
   return {

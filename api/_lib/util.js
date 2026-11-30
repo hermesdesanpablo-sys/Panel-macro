@@ -104,7 +104,11 @@ export function thin(series, n = 260) {
  */
 export async function settle(tasks, errors) {
   const keys = Object.keys(tasks);
-  const res = await Promise.allSettled(keys.map((k) => tasks[k]()));
+  const t0 = Date.now();
+  // SETTLE_TIMING=1 imprime cuánto tarda cada fuente (diagnóstico local).
+  const res = await Promise.allSettled(keys.map((k) => (process.env.SETTLE_TIMING
+    ? Promise.resolve().then(tasks[k]).finally(() => console.error(`[settle] ${String(Date.now() - t0).padStart(6)} ms  ${k}`))
+    : tasks[k]())));
   const out = {};
   res.forEach((r, i) => {
     if (r.status === 'fulfilled') out[keys[i]] = r.value;

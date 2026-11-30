@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.1 — 2026-11-30 (Arreglo: Mundo no cargaba; Sostenibilidad lenta)
+- **Mundo** respondía 500 "Invalid time value": durante la rueda A3 manda el UST$T con `date: null` y se usaba "null" como fecha. Ahora la
+  fecha es la de hoy en Buenos Aires, y un dato raro de A3 ya no puede tirar la vista (queda el USDARS de Yahoo y se avisa en errores).
+- **Sostenibilidad** tardaba ~30 s: la composición de la deuda de Ecuador (dos planillas del Ministerio) tarda ~20 s. Se guarda 24 h en el
+  Runtime Cache; si está vieja se responde con la guardada y se actualiza en segundo plano; sin nada guardado se espera hasta 8 s. Primera
+  carga ~9 s, siguientes ~2 s. También acelera el Ranking.
+- `settle()`: con `SETTLE_TIMING=1` imprime cuánto tarda cada fuente.
+
 ## 0.25.0 — 2026-11-30 (Noticias de alto impacto; calendario con dato real y consenso de Myfxbook)
 - **Noticias:** los titulares de alto impacto se resaltan (fondo, borde, título en negrita y etiqueta "Alto impacto" con el motivo) y hay un filtro
   "Solo alto impacto". Criterio: decisión o señal de tasa, dato con sorpresa, movimiento extremo de mercado, geopolítica, renuncias, última
