@@ -11,10 +11,34 @@ import { treasuryAuctionsRaw, auctionHistory } from '../treasury.js';
 import { officialActual } from '../officialActuals.js';
 import { brazilInflation, argentinaInflation, mexicoInflation, chileInflation, colombiaInflation } from '../latamCal.js';
 import { POLICY_MEETINGS } from '../calendar.js';
+import { myfxbookEvents, matchMfx, mfxNum, canon, MFX_PAGE } from '../myfxbook.js';
 
 export const FF_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
 export const FF_PAGE = 'https://www.forexfactory.com/calendar';
-const CCY_FLAG = { USD: 'us', EUR: 'eu', GBP: 'gb', JPY: 'jp', CAD: 'ca', NZD: 'nz', CHF: 'ch', CNY: 'cn', BRL: 'br', ARS: 'ar', MXN: 'mx', CLP: 'cl', COP: 'co' };
+const CCY_FLAG = { USD: 'us', EUR: 'eu', GBP: 'gb', JPY: 'jp', CAD: 'ca', NZD: 'nz', CHF: 'ch', CNY: 'cn', BRL: 'br', ARS: 'ar', MXN: 'mx', CLP: 'cl', COP: 'co', PEN: 'pe', INR: 'in' };
+// Monedas que Forex Factory no cubre: sus eventos de impacto medio y alto se toman de Myfxbook.
+const MFX_ONLY = new Set(['BRL', 'MXN', 'CLP', 'COP', 'ARS', 'PEN', 'INR']);
+
+// Impacto propio para indicadores clave: se toma el mayor entre éste, Forex Factory y Myfxbook. Forex Factory califica bajo a varios
+// que mueven tasas y monedas (pedidos iniciales de desempleo, ADP, PMI oficial de China, precios del ISM, Chicago PMI…).
+export const IMPACT_UP = [
+  ['USD', 'high', /^(Non-Farm Employment Change|Unemployment Rate|CPI m\/m|Core CPI m\/m|CPI y\/y|Core PCE Price Index m\/m|(Advance |Prelim )?GDP q\/q|Retail Sales m\/m|ISM (Manufacturing|Services) PMI|Federal Funds Rate|FOMC Statement|FOMC Press Conference|Fed Chair \w+ (Speaks|Testifies))$/],
+  ['USD', 'medium', /^(ADP Non-Farm Employment Change|Unemployment Claims|JOLTS Job Openings|PPI m\/m|Core PPI m\/m|Average Hourly Earnings m\/m|Prelim UoM (Consumer Sentiment|Inflation Expectations)|ISM (Manufacturing|Services) Prices|Chicago PMI|Empire State Manufacturing Index|Philly Fed Manufacturing Index|(Core )?Durable Goods Orders m\/m|Core Retail Sales m\/m|Personal (Income|Spending) m\/m|PCE Price Index m\/m|Employment Cost Index q\/q|Crude Oil Inventories|FOMC Meeting Minutes|Industrial Production m\/m|Final GDP q\/q|Flash (Manufacturing|Services) PMI|Core CPI y\/y)$/],
+  ['EUR', 'high', /^(CPI Flash Estimate y\/y|Core CPI Flash Estimate y\/y|Main Refinancing Rate|Monetary Policy Statement|ECB Press Conference)$/],
+  ['EUR', 'medium', /^((German|French|Italian) Prelim CPI m\/m|Spanish Flash CPI y\/y|(Prelim )?Flash GDP q\/q|German Prelim GDP q\/q|German ifo Business Climate|German ZEW Economic Sentiment|(German |French )?Flash (Manufacturing|Services) PMI|ECB President Lagarde Speaks|Unemployment Rate|Retail Sales m\/m|German Retail Sales m\/m|Final CPI y\/y|Final Core CPI y\/y|German Industrial Production m\/m)$/],
+  ['GBP', 'high', /^(CPI y\/y|Official Bank Rate|BOE Monetary Policy Report|GDP m\/m|Prelim GDP q\/q)$/],
+  ['GBP', 'medium', /^(Core CPI y\/y|Claimant Count Change|Average Earnings Index 3m\/y|Retail Sales m\/m|Flash (Manufacturing|Services) PMI|BOE Gov Bailey Speaks)$/],
+  ['JPY', 'high', /^(BOJ Policy Rate|Monetary Policy Statement|BOJ Press Conference|Tankan Manufacturing Index)$/],
+  ['JPY', 'medium', /^(Tokyo Core CPI y\/y|National Core CPI y\/y|Prelim GDP q\/q|Tankan Non-Manufacturing Index|Prelim Industrial Production m\/m|Retail Sales y\/y|Unemployment Rate|(10|30)-y Bond Auction|BOJ Gov Ueda Speaks|Capital Spending q\/y)$/],
+  ['CNY', 'high', /^(Manufacturing PMI|GDP q\/y|CPI y\/y)$/],
+  ['CNY', 'medium', /^(Non-Manufacturing PMI|(RatingDog|Caixin) (Manufacturing|Services) PMI|Industrial Production y\/y|Retail Sales y\/y|(USD-Denominated )?Trade Balance|PPI y\/y|Fixed Asset Investment ytd\/y|New Loans|M2 Money Supply y\/y|1-y Loan Prime Rate)$/],
+  ['CAD', 'high', /^(CPI m\/m|Overnight Rate|Employment Change|Unemployment Rate|GDP m\/m|Median CPI y\/y|Trimmed CPI y\/y|BOC Monetary Policy Report)$/],
+  ['CAD', 'medium', /^(Common CPI y\/y|Retail Sales m\/m|Core Retail Sales m\/m|Ivey PMI|Trade Balance|Manufacturing Sales m\/m)$/],
+  ['All', 'medium', /^OPEC/],
+];
+const RANK = { holiday: 0, none: 0, low: 1, medium: 2, high: 3 };
+const maxImpact = (...xs) => xs.filter(Boolean).reduce((a, b) => (RANK[b] > RANK[a] ? b : a), 'low');
+export const ownImpact = (ev) => IMPACT_UP.find(([c, , re]) => c === ev.ccy && re.test(ev.title))?.[1] || null;
 // Monedas que no se muestran (Hermes no opera esos mercados).
 const EXCLUDE = new Set(['AUD']);
 
@@ -176,8 +200,9 @@ export function ffEvents(list) {
 }
 
 /** Agrega dato real y sorpresa (dato − consenso, en las unidades del titular). */
-export function withSurprise(ev, actualRaw) {
-  const ref = parseNum(ev.forecast) || parseNum(ev.previous) || { unit: '', dec: 1 };
+export function withSurprise(ev, actualRaw, minDec = 0) {
+  const r0 = parseNum(ev.forecast) || parseNum(ev.previous) || { unit: '', dec: 1 };
+  const ref = { ...r0, dec: Math.max(r0.dec, minDec) };
   const actual = fmtLike(actualRaw, ref);
   const f = parseNum(ev.forecast);
   const a = parseNum(actual);
@@ -207,6 +232,45 @@ export function auctionRows(tentative, td, hist, from, to) {
       url: 'https://www.treasurydirect.gov/auctions/announcements-data-results/',
     };
   });
+}
+
+const PRETTY = [[/\bMoM\b/g, 'm/m'], [/\bYoY\b/g, 'y/y'], [/\bQoQ\b/g, 'q/q']];
+const pretty = (t) => PRETTY.reduce((s, [re, to]) => s.replace(re, to), t);
+
+/** Completa con Myfxbook: dato real y consenso faltantes de cada evento ya listado, impacto (el mayor), y suma los eventos de impacto medio
+ *  o alto de las monedas que Forex Factory no cubre (sin repetir la inflación de América Latina, que ya viene de la fuente oficial). */
+export function withMyfxbook(events, mfx, now = Date.now()) {
+  const used = new Set();
+  const out = events.map((e) => {
+    if (e.kind !== 'data' || MFX_ONLY.has(e.ccy)) return e;
+    const m = matchMfx(e, mfx);
+    if (!m) return e;
+    used.add(m);
+    let ev = { ...e, impact: maxImpact(e.impact, m.impact === 'none' ? null : m.impact), mfxUrl: m.link };
+    const ref = parseNum(e.forecast) || parseNum(e.previous);
+    if (!ev.forecast && m.consensus) {
+      const c = mfxNum(m.consensus);
+      if (c && (!ref || ref.unit === c.unit)) ev = { ...ev, forecast: ref ? `${c.v.toFixed(Math.max(ref.dec, (String(c.v).split('.')[1] || '').length))}${ref.unit}` : m.consensus, forecastNote: 'Consenso de Myfxbook' };
+    }
+    if (!ev.actual && m.actual && Date.parse(e.time) <= now + 60e3) {
+      const a = mfxNum(m.actual);
+      const r = parseNum(ev.forecast) || ref;
+      if (a && (!r || r.unit === a.unit)) ev = { ...withSurprise(ev, a.v, (String(a.v).split('.')[1] || '').length), actualSrc: `Myfxbook (${m.country}: ${m.title})`, actualUrl: m.link };
+    }
+    return ev;
+  });
+  const hasCpi = new Set(events.filter((e) => /^(IPC|IPCA|INPC)\b/.test(e.title)).map((e) => `${e.ccy}|${etDate(e.time)}`));
+  for (const m of mfx) {
+    if (used.has(m) || !MFX_ONLY.has(m.ccy) || !['high', 'medium'].includes(m.impact)) continue;
+    const c = canon(m.title);
+    if ((c.has('cpi') || c.has('corecpi')) && hasCpi.has(`${m.ccy}|${etDate(m.time)}`)) continue;
+    if (c.has('ratedecision')) continue; // las decisiones de tasa ya vienen del calendario de bancos centrales
+    const base = { id: `mfx-${m.ccy}-${m.time}-${m.title}`, time: m.time, timeKnown: true, ccy: m.ccy, flag: CCY_FLAG[m.ccy] || null, title: pretty(m.title),
+      impact: m.impact, kind: 'data', forecast: m.consensus, forecastNote: m.consensus ? 'Consenso de Myfxbook' : undefined, previous: m.previous, actual: null, url: m.link };
+    const a = mfxNum(m.actual);
+    out.push(m.actual ? (a && (parseNum(m.consensus) || parseNum(m.previous)) ? { ...withSurprise(base, a.v), actualSrc: 'Myfxbook' } : { ...base, actual: m.actual, actualSrc: 'Myfxbook' }) : base);
+  }
+  return out;
 }
 
 export default async function cal() {
@@ -253,6 +317,8 @@ export default async function cal() {
   }
   // Ventana: semana en curso (domingo a sábado, ET) y la siguiente.
   const today = etDate(new Date().toISOString());
+  const dow0 = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const weekStart = new Date(Date.parse(`${today}T12:00:00Z`) - dow0 * 864e5).toISOString().slice(0, 10);
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
   const from = new Date(Date.parse(`${today}T12:00:00Z`) - dow * 864e5).toISOString().slice(0, 10);
   const to = new Date(Date.parse(`${from}T12:00:00Z`) + 13 * 864e5).toISOString().slice(0, 10);
@@ -268,14 +334,22 @@ export default async function cal() {
     'EE.UU. semana siguiente (FRED)': () => (process.env.FRED_API_KEY && nextFrom <= to ? usNextWeek(nextFrom, to, cache) : []),
   }, errors);
   events = events.concat(...Object.values(extra).filter(Array.isArray), cbEvents(from, to, ffLast));
+  // Myfxbook: dato real (y consenso cuando falta) de los eventos de Forex Factory, eventos de América Latina e India, y su impacto.
+  const gmtToday = new Date().toISOString().slice(0, 10);
+  const days = [];
+  for (let t = Date.parse(`${weekStart}T12:00:00Z`) - 864e5; ; t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); if (d > gmtToday) break; days.push(d); }
+  const mfx = await myfxbookEvents(days);
+  if (mfx.error) errors.push({ source: 'Myfxbook (calendario)', message: mfx.error });
+  events = withMyfxbook(events, mfx.events, now);
   const span = [from, to];
   // Licitaciones del Tesoro en las dos semanas.
   const raw = d['Tesoro (licitaciones)'];
   if (raw) events = events.concat(auctionRows(raw.tentative, raw.td, d['Tesoro (historia)'] || [], span[0], span[1]).map((e) => ({ ...e, nextWeek: etDate(e.time) > ffLast })));
+  events = events.map((e) => ({ ...e, impact: e.kind === 'cb' ? 'high' : maxImpact(e.impact, ownImpact(e)) }));
   events.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
   return {
     id: 'cal', name: 'Calendario económico', events, window: { from, to, ffLast },
-    sources: { consensus: { label: 'Forex Factory', url: FF_PAGE }, official: 'StatCan, ONS, BCE, Eurostat, IBGE/BCB, INDEC/BCRA', actualUs: { label: 'FRED', url: 'https://fred.stlouisfed.org/' }, auctions: { label: 'TreasuryDirect', url: 'https://www.treasurydirect.gov/auctions/upcoming/' } },
+    sources: { consensus: { label: 'Forex Factory', url: FF_PAGE }, myfxbook: { label: 'Myfxbook', url: MFX_PAGE }, official: 'StatCan, ONS, BCE, Eurostat, IBGE/BCB, INDEC/BCRA', actualUs: { label: 'FRED', url: 'https://fred.stlouisfed.org/' }, auctions: { label: 'TreasuryDirect', url: 'https://www.treasurydirect.gov/auctions/upcoming/' } },
     errors,
   };
 }

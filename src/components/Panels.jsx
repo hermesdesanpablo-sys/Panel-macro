@@ -1979,6 +1979,8 @@ export function NewsPanel({ data }) {
   const [region, setRegionS] = useState(() => storedNews('region', 'all'));
   const [off, setOffS] = useState(() => { try { return JSON.parse(storedNews('off', '[]')); } catch { return []; } });
   const [q, setQ] = useState('');
+  const [onlyHigh, setOnlyHighS] = useState(() => storedNews('high', '0') === '1');
+  const setOnlyHigh = (v) => { setOnlyHighS(v); keepNews('high', v ? '1' : '0'); };
   const setTopic = (v) => { setTopicS(v); keepNews('topic', v); };
   const setRegion = (v) => { setRegionS(v); keepNews('region', v); };
   const toggleSrc = (l) => setOffS((cur) => { const n = cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l]; keepNews('off', JSON.stringify(n)); return n; });
@@ -1996,6 +1998,7 @@ export function NewsPanel({ data }) {
   const shown = items.filter((i) => (topic === 'all' || i.tags.includes(topic))
     && (region === 'all' || (region === 'latam' ? i.countries.some((c) => LATAM.includes(c)) : i.countries.includes(region)))
     && !off.includes(srcLabel(i))
+    && (!onlyHigh || i.impact === 'high')
     && (!ql || `${i.title} ${i.summary || ''} ${i.source}`.toLowerCase().includes(ql)));
   let lastDay = null;
   return (
@@ -2008,6 +2011,10 @@ export function NewsPanel({ data }) {
           <select className="news-select" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="País o región">
             {NEWS_REGIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
+          <button className={`chip hi-toggle ${onlyHigh ? 'on' : ''}`} aria-pressed={onlyHigh} onClick={() => setOnlyHigh(!onlyHigh)}
+            title="Decisiones o señales de tasa, datos con sorpresa, movimientos fuertes de mercado, geopolítica, renuncias, última hora o la misma noticia en 3 medios o más">
+            <span className="hi-mark" aria-hidden="true">!</span>Solo alto impacto ({items.filter((i) => i.impact === 'high').length})
+          </button>
           <input className="news-search" type="search" placeholder="Buscar en titulares…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar en titulares" />
           <span className="muted news-count">{shown.length} titulares · se actualiza cada minuto</span>
         </div>
@@ -2030,10 +2037,11 @@ export function NewsPanel({ data }) {
               const sep = day !== lastDay ? <li key={`d-${day}`} className="news-day">{day}</li> : null;
               lastDay = day;
               return [sep, (
-                <li key={i.id} className={`news-item ${fresh.has(i.id) ? 'is-new' : ''}`}>
+                <li key={i.id} className={`news-item ${fresh.has(i.id) ? 'is-new' : ''} ${i.impact === 'high' ? 'is-high' : ''}`}>
                   <span className="news-time" title={new Date(i.time).toLocaleString('es-AR')}>{hhmm(i.time)}<span className="muted">{ago(i.time, now)}</span></span>
                   <span className="news-src-tag" title={i.via ? `vía ${i.via}` : undefined}>{i.source}</span>
                   <span className="news-body">
+                    {i.impact === 'high' && <span className="hi-badge" title={`Alto impacto: ${(i.impactWhy || []).join(' · ')}`}><span className="hi-mark" aria-hidden="true">!</span>Alto impacto</span>}
                     {i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.title}</a> : i.title}
                     {fresh.has(i.id) && <span className="news-new">nuevo</span>}
                     {i.also?.length > 0 && (
@@ -2058,6 +2066,9 @@ export function NewsPanel({ data }) {
             Seeking Alpha y FinancialJuice; Reuters, AP y Unusual Whales vía sus cuentas públicas de Bluesky (X no tiene acceso gratuito). Bancos centrales: Fed, BCE,
             BoJ y BoE. Regionales: Valor e InfoMoney (Brasil), Diario Financiero (Chile), Euronews, Japan Times y Google Noticias por país (Argentina, Brasil,
             México, Chile, Colombia, Europa, Japón, China), con el medio de origen. Las fuentes generalistas solo aportan titulares de mercado.
+            <b> Alto impacto</b> (resaltado): decisión o señal de tasa de un banco central, dato con sorpresa, movimiento extremo de mercado (desplome, récord,
+            default, rebaja de calificación, devaluación), escalada geopolítica, renuncia de un funcionario, "última hora", o la misma noticia en 3 medios o más.
+            Pasá el mouse sobre la etiqueta para ver el motivo.
             La misma noticia en varios medios se muestra una vez ("+N fuentes"). Las etiquetas de tema y país son automáticas por palabras clave (pueden fallar).
           </span>
           <span>{sources.filter((s) => !s.ok).length ? `No disponibles ahora: ${[...new Set(sources.filter((s) => !s.ok).map((s) => s.label))].join(', ')}` : 'Todas las fuentes respondieron'}</span>
@@ -2155,16 +2166,19 @@ export function EconCalendar({ data }) {
       )}
       <div className="card-foot">
         <span>
-          Horario de {tz.replace('_', ' ')}. <b>Esperado</b>: consenso de Forex Factory (semana en curso); en Brasil, mediana Focus del BCB; en Argentina, mediana REM del BCRA;
-          en Chile, mediana de la EOF del BCCh. México (la encuesta de Banxico no releva la inflación mensual) y Colombia: sin consenso público.
-          <b> Dato</b>, de la fuente oficial apenas se publica: EE.UU. FRED; Canadá StatCan; Reino Unido ONS; Eurozona BCE (HICP final) y Eurostat (PIB, desempleo);
-          Brasil IBGE vía BCB; Argentina INDEC vía BCRA; México INEGI vía Banxico; Chile INE vía BCCh; Colombia: cálculo con la UVR del BanRep (igual al DANE).
-          Sin fuente oficial abierta (PMI, encuestas privadas, flash del HICP, Japón, Suiza, China): queda "—".
+          Horario de {tz.replace('_', ' ')}. <b>Impacto</b>: el mayor entre Forex Factory, Myfxbook y una lista propia de indicadores clave (por ejemplo, pedidos de
+          desempleo, ADP, precios del ISM y PMI oficial de China quedan en medio o alto aunque Forex Factory los califique bajo).
+          <b> Esperado</b>: consenso de Forex Factory; si no lo tiene, el de Myfxbook. En Brasil, mediana Focus del BCB; en Argentina, mediana REM del BCRA;
+          en Chile, mediana de la EOF del BCCh; en Colombia, mediana de la EME del BanRep. México: la encuesta de Banxico no releva la inflación mensual.
+          <b> Dato</b>: de la fuente oficial apenas se publica (EE.UU. FRED; Canadá StatCan; Reino Unido ONS; Eurozona BCE y Eurostat; Japón BoJ; Brasil IBGE vía BCB;
+          Argentina INDEC vía BCRA; México INEGI vía Banxico; Chile INE vía BCCh; Colombia DANE vía BanRep). Donde no hay fuente oficial abierta (PMI, encuestas
+          privadas, flash del HICP, IPC regionales, China, Suiza), el dato lo publica Myfxbook minutos después del anuncio. América Latina e India suman además
+          los eventos de impacto medio y alto de Myfxbook.
           <b> Semana próxima</b>: Forex Factory publica su planilla semana por semana; hasta entonces se muestran EE.UU. (fecha del calendario de FRED, hora oficial y anterior),
-          América Latina, licitaciones y decisiones de bancos centrales, sin consenso. Pasá el mouse sobre el dato o el esperado para ver la fuente. ▲/▼ y color: dato por encima / por debajo del esperado, con la diferencia (pp = puntos porcentuales). <b>Licitaciones</b>: tasa de corte (en FRN, margen de descuento) y bid-to-cover de TreasuryDirect;
+          América Latina, licitaciones y decisiones de bancos centrales, y el consenso aparece al empezar la semana. Pasá el mouse sobre el dato o el esperado para ver la fuente. ▲/▼ y color: dato por encima / por debajo del esperado, con la diferencia (pp = puntos porcentuales). <b>Licitaciones</b>: tasa de corte (en FRN, margen de descuento) y bid-to-cover de TreasuryDirect;
           esperado = bid-to-cover promedio de las últimas 6 del mismo plazo; anterior = la licitación previa del mismo plazo.
         </span>
-        <Source source="Forex Factory · FRED · StatCan · ONS · BCE · Eurostat · BCB · BCRA · TreasuryDirect" url={data?.sources?.consensus?.url} />
+        <Source source="Forex Factory · Myfxbook · FRED · StatCan · ONS · BCE · Eurostat · BoJ · BCB · BCRA · BanRep · TreasuryDirect" url={data?.sources?.consensus?.url} />
       </div>
     </section>
   );

@@ -139,6 +139,30 @@ export function classify(text) {
   };
 }
 
+// Alto impacto: decisión o señal de tasa de un banco central, dato con sorpresa, movimiento extremo de mercado, default/rebaja de
+// calificación/devaluación, escalada geopolítica, renuncia de un funcionario, "breaking", o la misma noticia en 3 medios o más.
+// Se mira el titular (el resumen solo para la sorpresa de un dato). Ronda el 5% de los titulares.
+const HI_RATE = /\b((cuts?|raises?|hikes?|holds?|keeps?|leaves?|lowers?|lifts?)( (its|key|benchmark|policy|interest))* rates?|rates? (cut|hike|decision|unchanged|on hold)|(recorta|baja|sube|mantiene|eleva|reduce)( la| las)? (tasas?|tipos?)( de inter[eé]s)?|(corta|eleva|mant[eé]m|reduz)( a)? (selic|juros)|selic (a|em|para) \d)/i;
+const HI_MOVE = /\b(plunge[sd]?|plummet\w*|crash(es|ed)?|soar(s|ed)?|tumble[sd]?|sell-?off|rout|record (high|low)|all-time high|m[aá]ximos? hist[oó]ric\w*|desplom\w*|se dispara\w*|derrumb\w*|despenca\w*|default|impago|calote|downgrade[sd]?|rebaja (la )?calificaci[oó]n|devalu\w*|capital controls?|bank run|bailout|rescate financiero|circuit breaker)\b/i;
+const HI_SURPRISE = /\b(unexpected(ly)?|surprise[sd]?|beats? (forecasts?|estimates|expectations)|miss(es|ed)? (forecasts?|estimates|expectations)|(above|below|tops?) (forecasts?|estimates|expectations)|por (encima|debajo) de lo esperado|(acima|abaixo) do esperado|sorpresiv\w*|surpreend\w*)\b/i;
+const HI_GEO = /\b(invasion|invades?|invaded|missile strikes?|air ?strikes?|declares? war|ceasefire|alto el fuego|cessar-fogo|coup|golpe de estado|martial law|ley marcial)\b/i;
+const HI_BREAK = /^\s*(breaking|urgente|[uú]ltimo momento)\b/i;
+const HI_OFFICIAL = /\b(resigns?|resigned|steps down|renunci[aó]\w*|impeach\w*|juicio pol[ií]tico)\b/i;
+const HI_NOISE = /\b(price prediction|predicci[oó]n de precio|will .+\?$)/i;
+/** Motivos por los que un titular es de alto impacto ([] si no lo es). `sources`: cantidad de medios distintos que lo publicaron. */
+export function highImpact({ title, summary, tags }, sources = 1) {
+  if (HI_NOISE.test(title)) return [];
+  const why = [];
+  if (HI_RATE.test(title) && tags.includes('cb')) why.push('Tasa de interés');
+  if (HI_SURPRISE.test(`${title} ${summary || ''}`) && tags.includes('data')) why.push('Dato con sorpresa');
+  if (HI_MOVE.test(title) && tags.includes('mkts')) why.push('Movimiento de mercado');
+  if (HI_GEO.test(title)) why.push('Geopolítica');
+  if (HI_OFFICIAL.test(title) && (tags.includes('pol') || tags.includes('cb'))) why.push('Renuncia');
+  if (HI_BREAK.test(title)) why.push('Última hora');
+  if (sources >= 3 && tags.some((g) => ['cb', 'data', 'mkts'].includes(g))) why.push(`En ${sources} medios`);
+  return why;
+}
+
 const normTitle = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
 const STOP = new Set('the a an of to in on for and or with at by from as is are be after over its it this that de la el los las del en y o con por para un una al se su sus que a o os as do da dos das em no na nos nas um uma com por para e'.split(' '));
 const words = (s) => new Set(normTitle(s).split(' ').filter((w) => w.length > 2 && !STOP.has(w)));
@@ -201,6 +225,10 @@ export function mergeNews(perFeed, now = Date.now()) {
       for (const c of it.countries) if (!dup.countries.includes(c)) dup.countries.push(c);
       for (const g of it.tags) if (!dup.tags.includes(g)) dup.tags.push(g);
     } else out.push(it);
+  }
+  for (const it of out) {
+    const why = highImpact(it, 1 + new Set((it.also || []).map((a) => a.source).filter((x) => x !== it.source)).size);
+    if (why.length) { it.impact = 'high'; it.impactWhy = why; }
   }
   return out.sort((a, b) => (a.time < b.time ? 1 : -1)).slice(0, MAX_ITEMS);
 }

@@ -357,6 +357,16 @@ a.src:hover { color: var(--accent); }
 .news-day { font-size: 12px; font-weight: 600; text-transform: capitalize; color: var(--text-secondary); padding: 14px 0 6px; border-bottom: 1px solid var(--border); }
 .news-item { display: grid; grid-template-columns: 74px 120px 1fr; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--border); align-items: baseline; }
 .news-item.is-new { background: rgba(57,135,229,.08); box-shadow: inset 3px 0 0 var(--accent); }
+/* Alto impacto: fondo cálido, borde izquierdo, título en negrita y etiqueta con texto (nunca solo color). */
+.news-item.is-high { background: rgba(232,160,48,.09); box-shadow: inset 3px 0 0 var(--hi, #e8a030); padding-left: 10px; }
+.news-item.is-high .news-body > a, .news-item.is-high .news-body { font-weight: 600; }
+.news-item.is-high .news-sum, .news-item.is-high .news-meta { font-weight: 400; }
+.hi-badge, .news-body > .news-also { align-self: flex-start; }
+.hi-badge { display: inline-flex; align-items: center; gap: 4px; margin-right: 8px; padding: 1px 7px 1px 3px; border-radius: 4px; font-size: 10.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .03em; color: #1a1205; background: var(--hi, #e8a030); vertical-align: 1px; }
+.hi-mark { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; font-size: 10px; font-weight: 800; line-height: 1;
+  background: #1a1205; color: var(--hi, #e8a030); }
+.hi-toggle .hi-mark { margin-right: 5px; background: var(--hi, #e8a030); color: #1a1205; }
 .news-time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; display: flex; flex-direction: column; }
 .news-time .muted { font-weight: 400; font-size: 11px; }
 .news-src-tag { font-size: 12px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
