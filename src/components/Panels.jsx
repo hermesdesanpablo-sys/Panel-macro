@@ -577,33 +577,33 @@ function MiniTiles({ title, items }) {
   );
 }
 
-/** Panel lateral: cómo vienen hoy todos los activos (Último, Var, Var %). */
+/** Panel lateral: cómo vienen hoy todos los activos (Último y variación % del día; en tasas, en pb). */
 function Watchlist({ markets }) {
   const groups = [...new Set(markets.map((m) => m.group))];
   return (
     <aside className="watch" aria-label="Mercados hoy">
       <div className="watch-head"><span>Hoy</span><span className="muted">variación del día</span></div>
       <table className="watch-tbl">
-        <thead><tr><th>Símbolo</th><th>Último</th><th>Var</th><th>Var %</th></tr></thead>
+        <thead><tr><th>Símbolo</th><th>Último</th><th>Var</th></tr></thead>
         <tbody>
           {groups.map((g) => [
-            <tr key={`g-${g}`} className="wgrp"><td colSpan={4}>{g}</td></tr>,
+            <tr key={`g-${g}`} className="wgrp"><td colSpan={3}>{g}</td></tr>,
             ...markets.filter((m) => m.group === g).map((m) => {
               const p = m.perf;
               const isRate = p?.chgUnit === 'pb';
+              const tip = !p ? undefined : isRate ? undefined : `${sign(p.d1abs, decFor(m))} en unidades`;
               return (
                 <tr key={m.ticker} title={m.quoteSource || m.label} onClick={() => window.open(m.quoteUrl || yahoo(m.ticker), '_blank', 'noopener')}>
                   <td><span className="w-sym"><AssetIcon m={m} size={16} />{m.code}{m.quoteLabel && <span className="w-src">{m.quoteLabel}</span>}</span></td>
                   <td className="num">{p ? fmtNum(p.last, decFor(m)) : '—'}</td>
-                  <td className={`num ${pn(p?.d1abs)}`}>{p ? sign(p.d1abs, isRate ? 3 : decFor(m)) : '—'}</td>
-                  <td className={`num ${pn(p?.d1)}`}>{p ? (isRate ? `${sign(p.d1, 0)} pb` : `${sign(p.d1, 2)}%`) : '—'}</td>
+                  <td className={`num ${pn(p?.d1)}`} title={tip}>{p ? (isRate ? `${sign(p.d1, 0)} pb` : `${sign(p.d1, 2)}%`) : '—'}</td>
                 </tr>
               );
             }),
           ])}
         </tbody>
       </table>
-      <div className="watch-foot">Monedas en formato de mercado: USDMXN = pesos mexicanos por 1 dólar; EURUSD = dólares por 1 euro.</div>
+      <div className="watch-foot">Variación % contra el cierre anterior; en tasas, en puntos básicos (pb). Monedas en formato de mercado: USDMXN = pesos mexicanos por 1 dólar; EURUSD = dólares por 1 euro.</div>
     </aside>
   );
 }
