@@ -5,6 +5,8 @@
 //  - "Perfil Vencimientos CP Externa Interna <Mes> <Año>", hoja "16." (Deuda Total Principal): amortizaciones de capital mes a mes.
 // Ecuador está dolarizado: toda la deuda es en dólares, una moneda que el país no emite (se informa como 100% en moneda extranjera).
 // "Externa" en la metodología ecuatoriana = contraída con acreedores no residentes (organismos, bonos globales, gobiernos).
+import { storeGet, storeSet } from './store.js';
+import { waitUntil } from '@vercel/functions';
 import { getText } from './util.js';
 import { readSheet } from './xlsx.js';
 
@@ -55,7 +57,7 @@ async function xlsx(url) {
 }
 
 /** Composición de la deuda de Ecuador en el mismo formato que debtComposition (QPSD). */
-export async function ecuadorDebt() {
+export async function ecuadorDebtFresh() {
   const links = parseEcDebtLinks(await getText(EC_DEBT_PAGE, { timeout: 25000 }));
   const latest = (kind) => links.filter((l) => l.kind === kind).sort((a, b) => (a.ym < b.ym ? 1 : -1))[0];
   const bd = latest('bd'), cp = latest('cp');
@@ -74,4 +76,21 @@ export async function ecuadorDebt() {
     note: 'Dato propio del Ministerio de Economía y Finanzas (Ecuador no reporta a QPSD). Dolarizado: toda la deuda es en dólares, moneda que no emite. ' +
       'Vencimientos = capital de la deuda pública de los próximos 12 meses según el perfil oficial (no incluye otras obligaciones de corto plazo como CETES).',
   };
+}
+
+// La descarga tarda ~20 s (dos planillas del Ministerio) y el dato es mensual con ~2 meses de atraso: se guarda en el Runtime Cache.
+// Fresco (< 24 h): se usa directo. Viejo: se responde con lo guardado y se actualiza en segundo plano. Sin nada guardado: se espera
+// hasta 8 s; si no alcanza, la descarga sigue en segundo plano y el próximo pedido ya la tiene.
+const EC_KEY = 'ecdebt:v1';
+let inflight = null;
+export async function ecuadorDebt() {
+  const saved = await storeGet(EC_KEY);
+  if (saved && Date.now() - saved.t < 24 * 3600e3) return saved.v;
+  inflight ||= ecuadorDebtFresh()
+    .then(async (v) => { await storeSet(EC_KEY, { t: Date.now(), v }, 45 * 86400); return v; })
+    .finally(() => { inflight = null; });
+  const job = inflight;
+  waitUntil(job.catch(() => {}));
+  if (saved) return saved.v;
+  return Promise.race([job, new Promise((_, rej) => setTimeout(() => rej(new Error('Ministerio de Economía de Ecuador: descarga lenta, se completa en segundo plano (recargar en un minuto)')), 8000))]);
 }

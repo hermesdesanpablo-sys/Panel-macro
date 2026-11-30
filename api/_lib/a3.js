@@ -48,10 +48,14 @@ export async function a3Snapshot({ timeout = 10000 } = {}) {
  * Dólar para la vista Mundo: UST$T si operó en el día; si no, el A3500 del BCRA (mismo snapshot), rotulado.
  * Devuelve { last, d1, prevClose, date, label, source }.
  */
+// Fecha de hoy en Buenos Aires (AAAA-MM-DD).
+const baToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date());
 export function a3Dollar(snap) {
   const t = (id) => (snap?.totals || []).find((x) => x.id === id);
+  // Durante la rueda el UST$T viene con date null: es la cotización de hoy.
+  const day = (x) => (/^\d{4}-\d{2}-\d{2}/.test(String(x.date)) ? String(x.date).slice(0, 10) : baToday());
   const pick = (x, label) => x && x.value > 0 && {
-    last: x.value, d1: x.variation, prevClose: x.value / (1 + x.variation / 100), date: String(x.date).slice(0, 10), label,
+    last: x.value, d1: x.variation, prevClose: x.value / (1 + x.variation / 100), date: day(x), label,
   };
   const ust = pick(t('UST$T000'), 'UST$T (A3)');
   if (ust) return { ...ust, source: 'A3 Mercados, dólar UST$T' };
