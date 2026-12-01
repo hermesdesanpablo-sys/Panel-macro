@@ -347,6 +347,13 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(highImpact({ title: 'Lagarde speaks on outlook', tags: ['cb'] }, 3).includes('En 3 medios'));
   console.log('✓ Myfxbook (emparejado, guardado) y noticias de alto impacto');
 }
+// Aviso de versión nueva: nombre del bundle en el index.html publicado.
+{
+  const { bundleIn } = await import('../src/version.js');
+  assert.equal(bundleIn('<script type="module" crossorigin src="/assets/index-Caep4_cL.js"></script>'), '/assets/index-Caep4_cL.js');
+  assert.equal(bundleIn('<html>sin bundle</html>'), null);
+  console.log('✓ versión: bundle del index publicado');
+}
 // Fed: método FedWatch con una tira sintética (+25 pb en la 1.ª reunión, ~50% de +25 en la 2.ª) y el payload de EE.UU.
 {
   const { fedWatch } = await import('../api/_lib/fedprobs.js');

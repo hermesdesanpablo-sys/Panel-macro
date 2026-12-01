@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useNewVersion } from './version.js';
 import { CountryPanel, WorldPanel, AgendaPanel, ComparePanel, UsdPanel, SustPanel, ValPanel, RankPanel, NewsPanel, EconCalendar } from './components/Panels.jsx';
 import { CountryMenu } from './components/CountryMenu.jsx';
 import { POLITICAL_UNDATED } from '../api/_lib/calendar.js';
@@ -145,6 +146,7 @@ export default function App() {
   const current = data[tab];
   const st = state[tab];
   const updated = current?.updatedAt || data.world?.updatedAt;
+  const [newVersion, checkVersion] = useNewVersion();
 
   return (
     <div className="viz-root app">
@@ -171,9 +173,20 @@ export default function App() {
           {!MOCK && sessionUser() && (
             <span className="muted user">{sessionUser()} · <a href="/logout">Salir</a></span>
           )}
-          <button className="btn" onClick={() => { fetchAll(true); ['usd', 'sust', 'val', 'rank', 'news'].forEach((t) => data[t] && fetchOne(t, true)); }}>Recargar</button>
+          <button className="btn" onClick={() => {
+            // Con versión nueva publicada, "Recargar" recarga la página entera (código nuevo); si no, solo los datos.
+            if (newVersion) { location.reload(); return; }
+            checkVersion();
+            fetchAll(true); ['usd', 'sust', 'val', 'rank', 'news'].forEach((t) => data[t] && fetchOne(t, true));
+          }}>Recargar</button>
         </div>
       </header>
+      {newVersion && (
+        <div className="newver" role="status">
+          <span><b>Hay una versión nueva del panel.</b> Recargá la página para ver los últimos cambios (los datos siguen actualizándose solos).</span>
+          <button className="btn btn-primary" onClick={() => location.reload()}>Recargar página</button>
+        </div>
+      )}
 
       <main>
         {tab === 'compare' && <h2 className="title"><Flag id="compare" /> Comparar países</h2>}
