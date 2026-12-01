@@ -54,6 +54,7 @@ api/_lib/sources/rank.js    Ranking de emisores (8 de LatAm): 5 pilares ponderad
 api/_lib/debtcomp.js        Composición de la deuda pública (Banco Mundial QPSD): moneda, residencia del acreedor, vencimientos a 12 meses
 api/_lib/ecdebt.js          Ecuador: composición de la deuda con el Boletín de Deuda Pública del Ministerio de Economía (no reporta a QPSD)
 src/App.jsx                 Tabs, carga en paralelo de todos los países, modo ?mock=1
+src/version.js              Aviso "Hay una versión nueva": compara el bundle que corre con el del index.html publicado (cada 5 min y al volver a la pestaña)
 src/components/Panels.jsx   Kpi, Dynamics, CountryPanel, TrendsTable, WorldPanel (MajorIndices, QuoteCard, BondTiles,
                             MiniTiles, Watchlist), ComparePanel, AgendaList
 src/components/Charts.jsx   TimeChart, PathChart, Spark, AreaSpark (Recharts)

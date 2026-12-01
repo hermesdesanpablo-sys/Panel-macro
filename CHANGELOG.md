@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.3 — 2026-12-01 (Aviso de versión nueva)
+- La página se carga una vez y "Recargar" solo trae datos: después de un deploy el navegador seguía con el código viejo (p.ej. el panel
+  "Hoy" en unidades). Ahora cada 5 minutos, al volver a la pestaña y al tocar "Recargar" se compara el bundle que corre con el del
+  index.html publicado; si cambió, aparece "Hay una versión nueva del panel" con el botón "Recargar página", y "Recargar" recarga la página entera.
+- Verificado: con el mismo bundle no aparece; simulando un deploy (otro bundle en el index publicado) aparece. `npm test` y `npm run build` OK.
+
 ## 0.25.2 — 2026-11-30 (Mundo: panel "Hoy" en porcentaje)
 - El panel lateral "Hoy" muestra solo la variación % del día (se quitó la columna de variación en unidades). En tasas (US3M, 5Y, 10Y, 30Y)
   la variación va en puntos básicos.
