@@ -45,7 +45,7 @@ api/_lib/officialActuals.js Dato oficial fuera de EE.UU. para el calendario: Sta
 api/_lib/latamCal.js        Inflación de AR, BR, CL, CO y MX para el calendario (fecha oficial + encuesta del banco central + dato oficial)
 api/_lib/sources/pair.js    Comparar: cociente de ETF MSCI (con dividendos, 10 años), velas semanales, z de 3/5/10 años, tendencia y P/E relativo (?c=pair&a=&b=); matriz de pares (?c=pairs)
 api/_lib/relval.js          Valuación relativa: z por ventana, calidad del P/E de worldperatio, P/E relativo y tendencia del cociente
-api/_lib/rbispf.js          India: Survey of Professional Forecasters del RBI (páginas HTML de cada ronda: Annex 1–4)
+api/_lib/rbispf.js          India (RBI): encuesta SPF (Annex 1–4), encuesta de hogares IESH (Table 3) y última resolución del MPC
 api/_lib/eme.js             Colombia: Encuesta mensual de expectativas de analistas (EME) del BanRep (planilla histórica de Suameca)
 api/_lib/a3.js              A3 Mercados: dólar UST$T (stream SSE de la portada); sin operaciones, A3500 del BCRA
 src/signals.js              Señales y conclusión de Comparar: P/E relativo 25, reversión del precio 10 (5 con tendencia), momentum 15, FX 20, inflación 15, tasas 15
@@ -175,7 +175,7 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 | 🇦🇷 | ✔ TAMAR (BCRA 44; sin tasa de política desde jul-25) y pases 1d (150) | ✔ INDEC vía BCRA (27 m/m, 28 a/a) | ✔ REM: 12m (BCRA 29, con historia) + planilla completa (inflación, TAMAR, TC, PIB, fiscal) | ✔ BADLAR; EMBI (BCRD); ❌ curva en pesos | ✔ A3500 + bandas | ✔ ARGT | ✔ IPC INDEC 15-dic-2026 |
 | 🇨🇱 | ✔ BDE F022.TPM | ✔ BDE IPC var. 12m | ✔ EEE (inflación 11/23m, TPM por plazo, PIB) y EOF (TPM e inflación 12m); ✔ BCP−BCU 10Y | ✔ BCP 2Y/10Y, BCU 10Y | ✔ dólar observado | ✔ ECH; IPSA mensual (BDE) | ✔ dic-2026; ❌ 2027 (publicado, no accesible) |
 | 🇵🇪 | ✔ BIS D.PE | ✔ BIS M.PE.771 (lag ~2 meses) | FMI WEO (dic/dic próximo año); ❌ encuesta BCRP (API bloqueada) | ✔ EMBI; ❌ curva en soles | ✔ Yahoo PEN=X | ✔ EPU; ❌ S&P/BVL sin historia en Yahoo | ❌ BCRP e INEI (sin calendario legible) |
-| 🇮🇳 | ✔ BIS D.IN + última resolución del MPC | ✔ BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
+| 🇮🇳 | ✔ BIS D.IN + última resolución del MPC | ✔ BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); ✔ IESH hogares (percepción, 3 meses, 1 año); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
 | 🇯🇵 | ✔ BoJ call O/N (STRDCLUCON) | ✔ BIS WS_LONG_CPI M.JP.771 | ✔ Tankan infl. 1a; proxy JGB 2Y − call | ✔ MOF JGB 2Y/10Y/30Y | ✔ Yahoo JPY=X | ✔ EWJ/^N225 | ✔ BoJ 2026–2027 |
 
 ### Notas de Crédito USD (onvista)
@@ -252,6 +252,9 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   del pronóstico (t+4), con historia por ronda. La ronda más nueva a veces sale solo en PDF; los PDF de rbidocs.rbi.org.in responden con un
   desafío anti-bot (no se usan). Ronda que la lista muestra solo en PDF: se busca su página en el comunicado "Forward Looking Surveys"
   (`BS_PressReleaseDisplay.aspx`, links `PublicationsView.aspx?id=`); la página puede existir vacía unas horas. Año fiscal abr–mar: Q1 = abr–jun (`fyQuarterEnd`).
+- IESH (encuesta de expectativas de inflación de los hogares, bimestral, ~6.000 hogares en 19 ciudades): lista en BimonthlyPublications.aspx?head=
+  Inflation Expectations Survey of Households - Bi-monthly; la "Table 3" de la última ronda trae la historia de 7 rondas (mes de la encuesta "Sep-26";
+  percepción actual, 3 meses y 1 año: media y **mediana**, con su SE). Ronda nueva sin página: se busca en "Forward Looking Surveys" como el SPF.
 - Repo: BIS (D.IN) llega con ~1 mes de atraso; `rbiMpcDecision` lee la última "Resolution of the Monetary Policy Committee" de la lista de
   comunicados ("MPC voted ... policy repo rate ... to X per cent"; fecha = último día de la reunión) y la agrega a la serie.
 

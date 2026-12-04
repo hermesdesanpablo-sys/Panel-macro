@@ -47,6 +47,72 @@ export function parseMpcResolution(html) {
   return { rate: Number(r[1]), date: `${d[5]}-${String(MM).padStart(2, '0')}-${String(day).padStart(2, '0')}`, move };
 }
 
+/** Páginas (PublicationsView) linkeadas desde los últimos comunicados "Forward Looking Surveys" → [{ id, html }]. */
+export async function forwardLookingPages(max = 2) {
+  const press = parsePressList(await getText(RBI_PRESS, { timeout: 20000 })).filter((x) => /Forward Looking Surveys/i.test(x.title)).slice(0, max);
+  const out = [];
+  for (const p of press) {
+    const html = await getText(`${RBI_PRESS}?prid=${p.prid}`, { timeout: 20000 });
+    for (const id of new Set([...html.matchAll(/PublicationsView\.aspx\?id=(\d+)/gi)].map((m) => +m[1]))) {
+      if (!out.some((x) => x.id === id)) out.push({ id, html: await getText(RBI_VIEW(id), { timeout: 20000 }) });
+    }
+  }
+  return out;
+}
+
+// ---------- Encuesta de expectativas de inflación de los hogares (IESH), bimestral, ~6.000 hogares en 19 ciudades ----------
+export const RBI_IESH_LIST = 'https://www.rbi.org.in/Scripts/BimonthlyPublications.aspx?head=Inflation%20Expectations%20Survey%20of%20Households%20-%20Bi-monthly';
+const IESH_TITLE = /Households[’'] Inflation Expectations Survey/;
+
+/** Lista de la IESH → [{ id | null, date }] (más nueva primero; id null = solo PDF todavía). */
+export function parseIeshList(html) {
+  const out = [];
+  let date = null;
+  for (const m of html.matchAll(/<b>\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\s*<b>|PublicationsView\.aspx\?id=(\d+)>[^<]*Inflation Expectations Survey/g)) {
+    if (m[1]) { date = `${m[3]}-${String(MON[m[1]]).padStart(2, '0')}-${m[2].padStart(2, '0')}`; out.push({ id: null, date }); }
+    else if (out.length) out.at(-1).id = +m[4];
+  }
+  return out;
+}
+
+/** Table 3 de una ronda de la IESH → [{ d (mes de la encuesta), perc, m3, y1 }] con las medianas (percepción actual, 3 meses, 1 año). */
+export function parseIeshTable3(html) {
+  const i = html.search(/Table 3:/);
+  if (i < 0) throw new Error('RBI IESH: no encuentro la Table 3 (expectativas de los hogares)');
+  const seg = html.slice(i, html.indexOf('Table 4', i) > 0 ? html.indexOf('Table 4', i) : i + 40000);
+  const out = [];
+  for (const tr of seg.matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const c = [...tr[1].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((x) => text(x[1]));
+    const m = /^([A-Z][a-z]{2})-(\d{2})$/.exec(c[0] || '');
+    if (!m || c.length < 13) continue;
+    // [mes, perc media, SE, perc mediana, SE, 3m media, SE, 3m mediana, SE, 1a media, SE, 1a mediana, SE]
+    out.push({ d: `20${m[2]}-${String(MON[m[1]]).padStart(2, '0')}-01`, perc: num(c[3]), m3: num(c[7]), y1: num(c[11]) });
+  }
+  if (!out.length) throw new Error('RBI IESH: la Table 3 vino sin filas');
+  return out;
+}
+
+/** Última ronda de la IESH con tablas (la nueva, si ya está cargada en la página que linkea el comunicado). */
+export async function rbiIesh() {
+  const list = parseIeshList(await getText(RBI_IESH_LIST, { timeout: 20000 }));
+  let page = null, date = null, id = null;
+  if (list[0] && !list[0].id) {
+    try {
+      const hit = (await forwardLookingPages()).find((p) => IESH_TITLE.test(p.html) && /Table 3:/.test(p.html));
+      if (hit) { page = hit.html; id = hit.id; date = list[0].date; }
+    } catch { /* sin comunicado */ }
+  }
+  if (!page) {
+    const r = list.find((x) => x.id);
+    if (!r) throw new Error('RBI IESH: no hay rondas con página HTML');
+    page = await getText(RBI_VIEW(r.id), { timeout: 20000 });
+    id = r.id; date = r.date;
+  }
+  const rows = parseIeshTable3(page);
+  const waiting = list[0] && list[0].date > date ? list[0].date : null;
+  return { published: date, url: RBI_VIEW(id), rows, waiting };
+}
+
 /** Última decisión de tasa del MPC (lista de comunicados → resolución). */
 export async function rbiMpcDecision() {
   const list = parsePressList(await getText(RBI_PRESS, { timeout: 20000 }));
@@ -122,16 +188,10 @@ export async function rbiSpf(n = 6) {
   const pending = list.filter((r) => !r.id);
   if (pending.length) {
     try {
-      const press = parsePressList(await getText(RBI_PRESS, { timeout: 20000 })).filter((x) => /Forward Looking Surveys/i.test(x.title)).slice(0, 2);
-      for (const p of press) {
-        const html = await getText(`${RBI_PRESS}?prid=${p.prid}`, { timeout: 20000 });
-        const ids = [...new Set([...html.matchAll(/PublicationsView\.aspx\?id=(\d+)/gi)].map((m) => +m[1]))];
-        for (const id of ids) {
-          const page = await getText(RBI_VIEW(id), { timeout: 20000 });
-          const rn = +(/Results of the (\d+)(st|nd|rd|th) Round/.exec(page)?.[1] || 0);
-          const r = pending.find((x) => x.round === rn);
-          if (r) { r.id = id; r.html = page; }
-        }
+      for (const { id, html: page } of await forwardLookingPages()) {
+        const rn = +(/Results of the (\d+)(st|nd|rd|th) Round/.exec(page)?.[1] || 0);
+        const r = pending.find((x) => x.round === rn);
+        if (r) { r.id = id; r.html = page; }
       }
     } catch { /* sin comunicado: quedan las rondas con página */ }
   }

@@ -357,6 +357,9 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(K.exp_cpi?.value === 4.8 && /SPF/.test(K.exp_cpi.label) && K.exp_cpi.date === '2026-12-04' && /ronda 103/.test(K.exp_cpi.source), `India: IPC esperado SPF (${K.exp_cpi?.value} ${K.exp_cpi?.date})`);
   // Repo: la decisión del MPC (6,00% el 4-dic) se suma a la serie del BIS, que viene atrasada.
   assert.ok(K.policy.value === 6 && K.policy.date === '2026-12-04' && /resolución del MPC/.test(K.policy.source) && /sube la repo a 6.00%/.test(K.policy.note), `India: repo con la decisión del MPC (${K.policy.value})`);
+  // Encuesta de hogares: la ronda del 4-dic está solo en PDF y su página vacía → se usa la de oct (Table 3, mediana a 1 año 10,0%).
+  assert.ok(K.exp_hh1y?.value === 10 && K.exp_hh1y.date === '2026-09-01' && /Households/.test(K.exp_hh1y.source) && /todavía no tiene la página/.test(K.exp_hh1y.note), `India: hogares a 1 año (${K.exp_hh1y?.value})`);
+  assert.ok(K.exp_hh3m?.value === 9.9 && K.hh_perc?.value === 8.4, 'India: hogares 3 meses y percepción');
   const { parseMpcResolution, parseSpfList } = await import('../api/_lib/rbispf.js');
   assert.deepEqual(parseMpcResolution('Resolution of the Monetary Policy Committee September 29 to October 1, 2026 ... the MPC voted unanimously to keep the policy repo rate unchanged at 5.50 per cent.'), { rate: 5.5, date: '2026-10-01', move: 'mantiene' });
   assert.equal(parseSpfList("<b>Dec 04, 2026<b><img alt='PDF - Survey of Professional Forecasters – Results of the 103rd Round'>")[0].id, null);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.1 — 2026-12-04 (India: encuesta de hogares del RBI)
+- **Expectativas de inflación de los hogares (IESH)**, bimestral (~6.000 hogares en 19 ciudades): KPI de inflación esperada a 1 año
+  (10,0% en la encuesta de septiembre), a 3 meses (9,9%) y percibida hoy (8,4%), con historia de 7 rondas, y un gráfico de las tres.
+  Suelen quedar varios puntos por encima del IPC (se aclara en la nota).
+- La ronda de noviembre (publicada el 4-dic) tiene la página vacía: se avisa y se toma sola cuando el RBI cargue las tablas.
+- Verificado: contra la página real del RBI; `npm test` OK; `npm run build` OK.
+
 ## 0.26.0 — 2026-12-04 (India: encuesta SPF del RBI)
 - **Expectativas de India con la encuesta de pronosticadores profesionales (SPF) del RBI**, leída de las páginas HTML de cada ronda
   (no hay API; los PDF tienen desafío anti-bot). Mediana de ~45 economistas:
