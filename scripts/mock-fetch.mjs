@@ -279,6 +279,36 @@ export async function mockFetch(input, init = {}) {
       { title: 'Bank Holiday', country: 'JPY', date: at(30), impact: 'Holiday', forecast: '', previous: '' },
     ]);
   }
+  // RBI: lista de rondas del SPF (fechas en <b>Mon DD, AAAA<b>) y la página de cada ronda con los Annex 1–4.
+  if (url.host === 'www.rbi.org.in' && u.includes('BimonthlyPublications.aspx')) {
+    const row = (date, id, n) => `<tr><td class="tableheader" colspan="4"><b>${date}<b></td></tr><tr><td><a class='link2' href=PublicationsView.aspx?id=${id}>Survey of Professional Forecasters on Macroeconomic Indicators– Results of the ${n} Round</a></td></tr>`;
+    return text(`<table><tr><td class="tableheader"><b>Dec 04, 2026<b></td></tr><tr><td>Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round</td><td><a href='x.PDF'><img alt='PDF - Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round'></a></td></tr>${row('Oct 07, 2026', 24086, '102nd')}${row('Aug 05, 2026', 24072, '101st')}</table>`);
+  }
+  // RBI: comunicados (lista y detalle): resolución del MPC y "Forward Looking Surveys" con el link a la página de la ronda 103.
+  if (url.host === 'www.rbi.org.in' && u.includes('BS_PressReleaseDisplay.aspx')) {
+    const prid = url.searchParams.get('prid');
+    if (!prid) return text(`<a class='link2' href=BS_PressReleaseDisplay.aspx?prid=64123>RBI releases the results of Forward Looking Surveys</a>
+      <a class='link2' href=BS_PressReleaseDisplay.aspx?prid=64116>Monetary Policy Statement, 2026-27 Resolution of the Monetary Policy Committee  December 2 to 4, 2026</a>`);
+    if (prid === '64123') return text(`<p>Forward Looking Surveys</p><a href="https://www.rbi.org.in/scripts/PublicationsView.aspx?id=24132">IESH</a><a href="https://www.rbi.org.in/scripts/PublicationsView.aspx?id=24131">SPF</a>`);
+    return text(`<h2>Monetary Policy Statement, 2026-27 Resolution of the Monetary Policy Committee December 2 to 4, 2026</h2>
+      <p>2. After a detailed assessment ..., the MPC voted to increase the policy repo rate under the liquidity adjustment facility (LAF) by 50 bps to 6.00 per cent. Consequently, ...</p>`);
+  }
+  if (url.host === 'www.rbi.org.in' && u.includes('PublicationsView.aspx')) {
+    if (u.endsWith('24132')) return text('<html><body>Inflation Expectations Survey of Households</body></html>');
+    const late = u.endsWith('24086') || u.endsWith('24131');
+    const r103 = u.endsWith('24131') ? '<p>Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round</p>' : '';
+    const tr = (...c) => `<tr>${c.map((x) => `<td>${x}</td>`).join('')}</tr>`;
+    const annual = (fy, cpi) => `<table>${tr(`Annex ${fy === '2026-27' ? 1 : 2}: Annual Forecasts for ${fy}`)}${tr('', 'Key Macroeconomic Indicators', `Annual Forecasts for ${fy}`)}${tr('Mean', 'Median', 'Max', 'Min')}
+      ${tr('1', 'GDP at constant prices: Annual Growth (per cent)', '7.1', '7.1', '7.6', '6.1', '7.0', '7.2')}${tr('9', 'Yield on 10-Year G-Sec of Central Govt. (end-period)', '7.2', '7.2', '7.6', '6.4', '7.1', '7.3')}
+      ${tr('15', 'Inflation based on CPI Combined: Headline', cpi, cpi, '5.5', '3.9', '5.0', '5.1')}${tr('16', 'Inflation based on Core: CPI excluding Food and Fuel#', '4.3', '4.3', '4.8', '4.0', '4.2', '4.5')}</table>`;
+    return text(`<html><body>${r103}${annual('2026-27', '5.1')}${annual('2027-28', '4.5')}
+      <table>${tr('Annex 3: Quarterly Forecasts from Q2:2026-27 to Q2:2027-28')}${tr('', 'Key Macroeconomic Indicators', 'Quarterly Forecasts')}${tr('Q2: 2026-27', 'Q3: 2026-27', 'Q4: 2026-27')}
+        ${tr('Mean', 'Median', 'Max', 'Min', 'Mean', 'Median', 'Max', 'Min', 'Mean', 'Median', 'Max', 'Min')}${tr('10', 'Policy Repo Rate (end-period)', '-', '-', '-', '-', '5.62', '5.75', '6.00', '5.25', '5.76', '5.75', '6.25', '5.25')}
+        ${tr('Q1: 2027-28', 'Q2: 2027-28')}${tr('10', 'Policy Repo Rate (end-period)', '5.80', '5.75', '6.25', '5.00', '5.77', late ? '5.50' : '5.75', '6.25', '5.00')}</table>
+      <table>${tr('Annex 4: Forecasts of CPI Combined Inflation')}${tr('', 'CPI Combined (General)', 'Core')}
+        ${['Q2:2026-27', 'Q3:2026-27', 'Q4:2026-27', 'Q1:2027-28', 'Q2:2027-28'].map((q, i) => tr(q, '5', (4.9 + i * 0.1 - (late && i === 4 ? 0.5 : 0)).toFixed(1), '6', '4', '4.3', '4.2', '5', '3.9')).join('')}</table>
+      <table>${tr('Annex 5: Forecasts of WPI Inflation')}</table></body></html>`);
+  }
   // Myfxbook: RSS del calendario del día (GMT) con anterior, consenso y dato real; impacto como clase del ícono.
   if (url.host === 'www.myfxbook.com' && u.includes('/rss/forex-economic-calendar-events')) {
     const gmt = (h) => new Date(Date.now() + h * 3600e3).toUTCString().replace(/:\d\d GMT$/, ' GMT');

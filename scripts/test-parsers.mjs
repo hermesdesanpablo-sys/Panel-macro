@@ -347,6 +347,25 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(highImpact({ title: 'Lagarde speaks on outlook', tags: ['cb'] }, 3).includes('En 3 medios'));
   console.log('✓ Myfxbook (emparejado, guardado) y noticias de alto impacto');
 }
+// India: encuesta SPF del RBI (lista de rondas + Annex 1–4) en el panel.
+{
+  const { fyQuarterEnd } = await import('../api/_lib/rbispf.js');
+  assert.equal(fyQuarterEnd('Q4:2026-27'), '2027-03-31');
+  assert.equal(fyQuarterEnd('Q1:2027-28'), '2027-06-30');
+  const p = out.in, K = Object.fromEntries(p.kpis.map((k) => [k.key, k]));
+  // La ronda 103 está solo en PDF en la lista: se encuentra por el comunicado "Forward Looking Surveys" (fecha de la lista: 4-dic).
+  assert.ok(K.exp_cpi?.value === 4.8 && /SPF/.test(K.exp_cpi.label) && K.exp_cpi.date === '2026-12-04' && /ronda 103/.test(K.exp_cpi.source), `India: IPC esperado SPF (${K.exp_cpi?.value} ${K.exp_cpi?.date})`);
+  // Repo: la decisión del MPC (6,00% el 4-dic) se suma a la serie del BIS, que viene atrasada.
+  assert.ok(K.policy.value === 6 && K.policy.date === '2026-12-04' && /resolución del MPC/.test(K.policy.source) && /sube la repo a 6.00%/.test(K.policy.note), `India: repo con la decisión del MPC (${K.policy.value})`);
+  const { parseMpcResolution, parseSpfList } = await import('../api/_lib/rbispf.js');
+  assert.deepEqual(parseMpcResolution('Resolution of the Monetary Policy Committee September 29 to October 1, 2026 ... the MPC voted unanimously to keep the policy repo rate unchanged at 5.50 per cent.'), { rate: 5.5, date: '2026-10-01', move: 'mantiene' });
+  assert.equal(parseSpfList("<b>Dec 04, 2026<b><img alt='PDF - Survey of Professional Forecasters – Results of the 103rd Round'>")[0].id, null);
+  assert.ok(K.exp_rate?.value === 5.5 && /Repo esperada/.test(K.exp_rate.label), `India: repo esperada SPF (${K.exp_rate?.value})`);
+  const t = p.expectations.find((e) => /ronda 103 \(mediana/.test(e.title));
+  assert.ok(t && t.columns[1] === 'AF 2026-27' && t.rows.find((r) => /IPC general/.test(r[0]))?.[1] === 5.1, 'India: tabla anual del SPF');
+  assert.ok(p.path?.kind === 'survey' && p.path.path.length === 4 && p.path.path[0].label === '2026-12', 'India: trayectoria de la repo por trimestre');
+  console.log('✓ India: encuesta SPF del RBI');
+}
 // Aviso de versión nueva: nombre del bundle en el index.html publicado.
 {
   const { bundleIn } = await import('../src/version.js');

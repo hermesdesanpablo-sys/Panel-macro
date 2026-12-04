@@ -1,5 +1,5 @@
-// India: BIS (repo del RBI e IPC), FRED/OCDE (call, 3M interbancaria y bono 10Y, mensuales), FMI WEO (proyecciones) y Yahoo.
-// El RBI no tiene API pública de series; la curva diaria de G-secs (CCIL/FBIL) tampoco: pendiente (p.ej. LSEG).
+// India: BIS (repo del RBI e IPC), FRED/OCDE (call, 3M interbancaria y bono 10Y, mensuales), encuesta SPF del RBI (expectativas),
+// FMI WEO (proyecciones) y Yahoo. El RBI no tiene API de series; la curva diaria de G-secs (CCIL/FBIL) tampoco: pendiente (p.ej. LSEG).
 import { settle, kpi, merge, thin, daysAgo, iso, upcoming, spreadSeries } from '../util.js';
 import { equityBlock, yahooSeries } from '../yahoo.js';
 import { agendaEvents } from '../calendar.js';
@@ -7,6 +7,7 @@ import { bis, BIS_URL } from '../bis.js';
 import { fred } from './us.js';
 import { weoOutlook } from './sust.js';
 import { weoKpi } from './pe.js';
+import { rbiSpf, rbiMpcDecision, fyQuarterEnd, RBI_SPF_LIST } from '../rbispf.js';
 
 const fredUrl = (id) => `https://fred.stlouisfed.org/series/${id}`;
 export const IN_FRED = {
@@ -25,12 +26,23 @@ export default async function india() {
       'FRED 3M India': () => fred(IN_FRED.m3, daysAgo(1100)),
       'FRED 10Y India': () => fred(IN_FRED.y10, daysAgo(1100)),
       'FMI WEO India': () => weoOutlook('IND', { fiscal: true }),
+      'RBI encuesta SPF': () => rbiSpf(6),
+      'RBI decisión del MPC': () => rbiMpcDecision(),
       'Yahoo USDINR': () => yahooSeries('INR=X'),
       'Yahoo INDA/Nifty': () => equityBlock('INDA', 'iShares MSCI India (INDA, USD)', '^NSEI', 'Nifty 50'),
     },
     errors
   );
-  const repo = d['BIS repo RBI'] || [];
+  // BIS publica la repo con ~1 mes de atraso: se agrega la última decisión del MPC (resolución del RBI) si es más nueva.
+  const bisRepo = d['BIS repo RBI'] || [];
+  const mpc = d['RBI decisión del MPC'];
+  const bLast = bisRepo.at(-1);
+  const repo = mpc && (!bLast || (mpc.date >= bLast.d && mpc.rate !== bLast.v))
+    ? [...bisRepo.filter((p) => p.d < mpc.date), { d: mpc.date, v: mpc.rate }]
+    : bisRepo;
+  const repoSrc = mpc && repo !== bisRepo
+    ? { source: `RBI, resolución del MPC del ${mpc.date} (historia: BIS WS_CBPOL D.IN)`, url: mpc.url }
+    : { source: 'BIS WS_CBPOL (D.IN)', url: BIS_URL.cbpol };
   const cpi = d['BIS IPC India'] || [];
   const call = d['FRED call India'] || [];
   const m3 = d['FRED 3M India'] || [];
@@ -40,6 +52,13 @@ export default async function india() {
   // Proxy de expectativa de tasa: 3M interbancaria − repo (mensual). >0 el mercado descuenta subas; <0, bajas.
   const slope = spreadSeries(m3, repo);
   const from3y = cpi[0]?.d || iso(daysAgo(1100));
+  // Encuesta de pronosticadores profesionales (SPF) del RBI: mediana de ~45 economistas, bimestral.
+  const S = d['RBI encuesta SPF'];
+  const L = S?.latest;
+  const spfSrc = L ? { source: `RBI – Survey of Professional Forecasters (ronda ${L.round}, ${L.date})`, url: L.url } : { source: 'RBI SPF', url: RBI_SPF_LIST };
+  const lastQ = (k) => L?.[k]?.at(-1)?.q;
+  const waitNote = S?.waiting ? ` La ronda ${S.waiting.round} (${S.waiting.date}) todavía no tiene la página con las tablas; se toma sola cuando el RBI la publique.` : '';
+  const fyRow = (label, k, fmt = (v) => v) => [label, ...(L?.fy || []).map((f) => (f[k] == null ? null : fmt(f[k])))];
 
   return {
     id: 'in',
@@ -47,15 +66,22 @@ export default async function india() {
     flag: '🇮🇳',
     currency: 'INR',
     kpis: [
-      kpi({ key: 'policy', group: 'policy', label: 'Repo RBI', series: repo, decimals: 2, changeDays: 365, source: 'BIS WS_CBPOL (D.IN)', url: BIS_URL.cbpol }),
+      kpi({ key: 'policy', group: 'policy', label: 'Repo RBI', series: repo, decimals: 2, changeDays: 365, ...repoSrc,
+        note: mpc ? `Última decisión del MPC (${mpc.date}): ${mpc.move === 'mantiene' ? 'mantiene la repo en' : `${mpc.move} la repo a`} ${mpc.rate.toFixed(2)}%` : undefined }),
       kpi({ key: 'cpi', group: 'inflation', label: 'IPC a/a', series: cpi, decimals: 1, changeDays: 365, note: 'Meta del RBI: 4% ± 2 pp', source: 'BIS WS_LONG_CPI (M.IN.771)', url: BIS_URL.cpi }),
-      weoKpi(W, 'Proyección del FMI (año fiscal abr–mar); el RBI publica encuestas solo en PDF'),
-      kpi({ key: 'exp_rate', group: 'expectations', label: '3M interbancaria − repo', series: slope, note: 'Proxy mensual: >0 el mercado descuenta subas; <0, bajas', source: 'Cálculo propio (OCDE vía FRED + BIS)', url: fredUrl(IN_FRED.m3) }),
+      L ? kpi({ key: 'exp_cpi', group: 'expectations', label: 'IPC esperado a 12 meses (SPF del RBI)', series: S.cpi12, decimals: 1, ...spfSrc,
+        note: `Mediana; IPC a/a del trimestre ${lastQ('cpi')} (año fiscal abr–mar), unos 12 meses adelante. Evolución por ronda.${waitNote}` })
+        : weoKpi(W, 'Proyección del FMI (año fiscal abr–mar); la encuesta SPF del RBI no respondió'),
+      L && kpi({ key: 'exp_core', group: 'expectations', label: 'IPC núcleo esperado a 12 meses (SPF)', series: S.core12, decimals: 1, ...spfSrc, note: `Mediana; sin alimentos ni combustibles, trimestre ${lastQ('core')}` }),
+      L ? kpi({ key: 'exp_rate', group: 'expectations', label: 'Repo esperada a 12 meses (SPF del RBI)', series: S.repo12, decimals: 2, ...spfSrc,
+        note: `Mediana de la repo a fin del trimestre ${lastQ('repo')}.${waitNote}` })
+        : kpi({ key: 'exp_rate', group: 'expectations', label: '3M interbancaria − repo', series: slope, note: 'Proxy mensual: >0 el mercado descuenta subas; <0, bajas', source: 'Cálculo propio (OCDE vía FRED + BIS)', url: fredUrl(IN_FRED.m3) }),
+      L && kpi({ key: 'slope', group: 'expectations', label: '3M interbancaria − repo', series: slope, note: 'Proxy de mercado mensual: >0 descuenta subas; <0, bajas', source: 'Cálculo propio (OCDE vía FRED + BIS)', url: fredUrl(IN_FRED.m3) }),
       { key: 'y2', group: 'market', label: 'G-sec 2Y', value: null, source: 'Pendiente', note: 'Sin fuente gratuita con API de la curva de G-secs (CCIL/FBIL); pendiente LSEG' },
       kpi({ key: 'm3', group: 'market', label: 'Interbancaria 3M (mensual)', series: m3, decimals: 2, source: `OCDE vía FRED ${IN_FRED.m3}`, url: fredUrl(IN_FRED.m3) }),
       kpi({ key: 'y10', group: 'market', label: 'G-sec 10Y (mensual)', series: y10, decimals: 2, changeDays: 365, source: `OCDE vía FRED ${IN_FRED.y10}`, url: fredUrl(IN_FRED.y10) }),
       kpi({ key: 'fx', group: 'fx', label: 'USDINR', series: fx, unit: '', decimals: 2, changeDays: 365, note: 'Rupias por dólar', source: 'Yahoo INR=X', url: 'https://finance.yahoo.com/quote/INR=X' }),
-    ],
+    ].filter(Boolean),
     equity: d['Yahoo INDA/Nifty'],
     charts: [
       {
@@ -73,6 +99,14 @@ export default async function india() {
         data: merge({ call, m3, y10 }),
       },
       { id: 'fx', title: 'USDINR', unit: '', lines: [{ key: 'v', label: 'USDINR' }], data: merge({ v: fx }) },
+      ...(L ? [{
+        id: 'exp-spf',
+        group: 'exp',
+        title: 'IPC observado y esperado a 12 meses (SPF del RBI, por ronda)',
+        unit: '%',
+        lines: [{ key: 'cpi', label: 'IPC a/a' }, { key: 'e12', label: 'Esperado a 12 meses' }, { key: 'repo', label: 'Repo esperada a 12 meses', step: true }],
+        data: merge({ cpi: cpi.filter((p) => p.d >= `${S.cpi12[0].d.slice(0, 7)}-01`), e12: S.cpi12, repo: S.repo12 }),
+      }] : []),
       {
         id: 'exp-rate',
         group: 'exp',
@@ -82,8 +116,32 @@ export default async function india() {
         data: merge({ repo: thin(repo.filter((p) => p.d >= (m3[0]?.d || ''))), m3 }),
       },
     ],
-    expectations: W ? [W.table] : [],
-    path: null,
+    expectations: [
+      ...(L ? [{
+        title: `Encuesta SPF del RBI – ronda ${L.round} (mediana, año fiscal abr–mar)`,
+        columns: ['Variable', ...L.fy.map((f) => `AF ${f.label}`)],
+        rows: [
+          fyRow('PIB real (crec. %)', 'gdp'), fyRow('IPC general (%)', 'cpi'), fyRow('IPC núcleo (%)', 'core'),
+          fyRow('G-sec 10Y, fin de período (%)', 'g10'), fyRow('Letra 91 días, fin de período (%)', 'tb91'),
+          fyRow('Déficit fiscal del gobierno central (% PIB)', 'fiscal'), fyRow('Cuenta corriente (% PIB)', 'cab'),
+        ],
+        asOf: L.date, asOfLabel: 'Publicada el', ...spfSrc,
+      }, {
+        title: `Encuesta SPF del RBI – trayectoria trimestral (mediana, ronda ${L.round})`,
+        columns: ['Variable', ...L.cpi.map((p) => p.q)],
+        rows: [
+          ['IPC general a/a (%)', ...L.cpi.map((p) => p.v)],
+          ['IPC núcleo a/a (%)', ...L.cpi.map((p) => L.core.find((c) => c.q === p.q)?.v ?? null)],
+          ['Repo, fin de trimestre (%)', ...L.cpi.map((p) => L.repo.find((c) => c.q === p.q)?.v ?? null)],
+        ],
+        asOf: L.date, asOfLabel: 'Publicada el', ...spfSrc,
+      }] : []),
+      ...(W ? [W.table] : []),
+    ],
+    path: L?.repo.length
+      ? { title: 'Repo esperada a fin de cada trimestre (SPF del RBI)', kind: 'survey', asOf: L.date, current: repo.at(-1)?.v, currentLabel: 'Repo actual',
+        path: L.repo.map((p) => ({ label: fyQuarterEnd(p.q).slice(0, 7), rate: p.v })), ...spfSrc, note: `Mediana de los pronosticadores profesionales; trimestres del año fiscal (${L.repo[0].q} … ${L.repo.at(-1).q}).` }
+      : null,
     calendar: upcoming(agendaEvents('in'), 20),
     errors,
   };
