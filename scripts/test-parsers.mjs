@@ -347,6 +347,20 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(highImpact({ title: 'Lagarde speaks on outlook', tags: ['cb'] }, 3).includes('En 3 medios'));
   console.log('✓ Myfxbook (emparejado, guardado) y noticias de alto impacto');
 }
+// India: encuesta SPF del RBI (lista de rondas + Annex 1–4) en el panel.
+{
+  const { fyQuarterEnd } = await import('../api/_lib/rbispf.js');
+  assert.equal(fyQuarterEnd('Q4:2026-27'), '2027-03-31');
+  assert.equal(fyQuarterEnd('Q1:2027-28'), '2027-06-30');
+  const p = out.in, K = Object.fromEntries(p.kpis.map((k) => [k.key, k]));
+  assert.ok(K.exp_cpi?.value === 4.8 && /SPF/.test(K.exp_cpi.label) && K.exp_cpi.date === '2026-10-07', `India: IPC esperado SPF (${K.exp_cpi?.value})`);
+  assert.equal(K.exp_cpi.spark?.length || 2, 2, 'India: una observación por ronda');
+  assert.ok(K.exp_rate?.value === 5.5 && /Repo esperada/.test(K.exp_rate.label), `India: repo esperada SPF (${K.exp_rate?.value})`);
+  const t = p.expectations.find((e) => /ronda 102 \(mediana/.test(e.title));
+  assert.ok(t && t.columns[1] === 'AF 2026-27' && t.rows.find((r) => /IPC general/.test(r[0]))?.[1] === 5.1, 'India: tabla anual del SPF');
+  assert.ok(p.path?.kind === 'survey' && p.path.path.length === 4 && p.path.path[0].label === '2026-12', 'India: trayectoria de la repo por trimestre');
+  console.log('✓ India: encuesta SPF del RBI');
+}
 // Aviso de versión nueva: nombre del bundle en el index.html publicado.
 {
   const { bundleIn } = await import('../src/version.js');

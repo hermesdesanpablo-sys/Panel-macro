@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.26.0 — 2026-12-04 (India: encuesta SPF del RBI)
+- **Expectativas de India con la encuesta de pronosticadores profesionales (SPF) del RBI**, leída de las páginas HTML de cada ronda
+  (no hay API; los PDF tienen desafío anti-bot). Mediana de ~45 economistas:
+  - KPI: IPC esperado a 12 meses (4,7%), IPC núcleo (4,3%) y repo esperada a 12 meses (5,75% vs 5,50% actual), con historia por ronda.
+  - Tabla anual (AF 2026-27 y 2027-28): PIB, IPC, núcleo, G-sec 10Y y letra 91 días a fin de período, déficit fiscal, cuenta corriente.
+  - Trayectoria trimestral (IPC, núcleo y repo) y gráfico de la repo esperada por trimestre.
+  - `exp_cpi` y `exp_rate` ahora son de la encuesta (antes FMI y proxy 3M − repo): India se compara igual que el resto en Mundo y Comparar.
+- Ronda 103 (4-dic-2026) publicada solo en PDF por ahora: se muestra la 102 (7-oct) hasta que el RBI suba la página.
+- Verificado: contra las páginas reales del RBI; `npm test` OK; `npm run build` OK; captura del panel.
+
 ## 0.25.3 — 2026-12-01 (Aviso de versión nueva)
 - La página se carga una vez y "Recargar" solo trae datos: después de un deploy el navegador seguía con el código viejo (p.ej. el panel
   "Hoy" en unidades). Ahora cada 5 minutos, al volver a la pestaña y al tocar "Recargar" se compara el bundle que corre con el del
