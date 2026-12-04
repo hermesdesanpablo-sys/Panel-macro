@@ -7,7 +7,7 @@ import { bis, BIS_URL } from '../bis.js';
 import { fred } from './us.js';
 import { weoOutlook } from './sust.js';
 import { weoKpi } from './pe.js';
-import { rbiSpf, rbiMpcDecision, fyQuarterEnd, RBI_SPF_LIST } from '../rbispf.js';
+import { rbiSpf, rbiMpcDecision, rbiIesh, fyQuarterEnd, RBI_SPF_LIST } from '../rbispf.js';
 
 const fredUrl = (id) => `https://fred.stlouisfed.org/series/${id}`;
 export const IN_FRED = {
@@ -28,6 +28,7 @@ export default async function india() {
       'FMI WEO India': () => weoOutlook('IND', { fiscal: true }),
       'RBI encuesta SPF': () => rbiSpf(6),
       'RBI decisión del MPC': () => rbiMpcDecision(),
+      'RBI encuesta de hogares (IESH)': () => rbiIesh(),
       'Yahoo USDINR': () => yahooSeries('INR=X'),
       'Yahoo INDA/Nifty': () => equityBlock('INDA', 'iShares MSCI India (INDA, USD)', '^NSEI', 'Nifty 50'),
     },
@@ -57,6 +58,11 @@ export default async function india() {
   const L = S?.latest;
   const spfSrc = L ? { source: `RBI – Survey of Professional Forecasters (ronda ${L.round}, ${L.date})`, url: L.url } : { source: 'RBI SPF', url: RBI_SPF_LIST };
   const lastQ = (k) => L?.[k]?.at(-1)?.q;
+  // Encuesta de expectativas de inflación de los hogares (IESH): mediana, 19 ciudades. Suele quedar bastante por encima del IPC.
+  const H = d['RBI encuesta de hogares (IESH)'];
+  const hs = (k) => (H?.rows || []).filter((r) => r[k] != null).map((r) => ({ d: r.d, v: r[k] }));
+  const hSrc = H ? { source: `RBI – Inflation Expectations Survey of Households (publicada el ${H.published})`, url: H.url } : null;
+  const hWait = H?.waiting ? ` La ronda publicada el ${H.waiting} todavía no tiene la página con las tablas; se toma sola cuando el RBI la cargue.` : '';
   const waitNote = S?.waiting ? ` La ronda ${S.waiting.round} (${S.waiting.date}) todavía no tiene la página con las tablas; se toma sola cuando el RBI la publique.` : '';
   const fyRow = (label, k, fmt = (v) => v) => [label, ...(L?.fy || []).map((f) => (f[k] == null ? null : fmt(f[k])))];
 
@@ -76,6 +82,10 @@ export default async function india() {
       L ? kpi({ key: 'exp_rate', group: 'expectations', label: 'Repo esperada a 12 meses (SPF del RBI)', series: S.repo12, decimals: 2, ...spfSrc,
         note: `Mediana de la repo a fin del trimestre ${lastQ('repo')}.${waitNote}` })
         : kpi({ key: 'exp_rate', group: 'expectations', label: '3M interbancaria − repo', series: slope, note: 'Proxy mensual: >0 el mercado descuenta subas; <0, bajas', source: 'Cálculo propio (OCDE vía FRED + BIS)', url: fredUrl(IN_FRED.m3) }),
+      H && kpi({ key: 'exp_hh1y', group: 'expectations', label: 'Inflación esperada a 1 año (hogares, IESH)', series: hs('y1'), decimals: 1, ...hSrc,
+        note: `Mediana de ~6.000 hogares urbanos; mes de la encuesta. Las de hogares suelen quedar varios puntos por encima del IPC.${hWait}` }),
+      H && kpi({ key: 'exp_hh3m', group: 'expectations', label: 'Inflación esperada a 3 meses (hogares, IESH)', series: hs('m3'), decimals: 1, ...hSrc, note: `Mediana; mes de la encuesta.${hWait}` }),
+      H && kpi({ key: 'hh_perc', group: 'expectations', label: 'Inflación percibida hoy (hogares, IESH)', series: hs('perc'), decimals: 1, ...hSrc, note: 'Mediana de la inflación que los hogares perciben en el momento de la encuesta' }),
       L && kpi({ key: 'slope', group: 'expectations', label: '3M interbancaria − repo', series: slope, note: 'Proxy de mercado mensual: >0 descuenta subas; <0, bajas', source: 'Cálculo propio (OCDE vía FRED + BIS)', url: fredUrl(IN_FRED.m3) }),
       { key: 'y2', group: 'market', label: 'G-sec 2Y', value: null, source: 'Pendiente', note: 'Sin fuente gratuita con API de la curva de G-secs (CCIL/FBIL); pendiente LSEG' },
       kpi({ key: 'm3', group: 'market', label: 'Interbancaria 3M (mensual)', series: m3, decimals: 2, source: `OCDE vía FRED ${IN_FRED.m3}`, url: fredUrl(IN_FRED.m3) }),
@@ -106,6 +116,14 @@ export default async function india() {
         unit: '%',
         lines: [{ key: 'cpi', label: 'IPC a/a' }, { key: 'e12', label: 'Esperado a 12 meses' }, { key: 'repo', label: 'Repo esperada a 12 meses', step: true }],
         data: merge({ cpi: cpi.filter((p) => p.d >= `${S.cpi12[0].d.slice(0, 7)}-01`), e12: S.cpi12, repo: S.repo12 }),
+      }] : []),
+      ...(H ? [{
+        id: 'exp-iesh',
+        group: 'exp',
+        title: 'Expectativas de inflación de los hogares (IESH del RBI, mediana)',
+        unit: '%',
+        lines: [{ key: 'perc', label: 'Percibida hoy' }, { key: 'm3', label: 'A 3 meses' }, { key: 'y1', label: 'A 1 año' }],
+        data: merge({ perc: hs('perc'), m3: hs('m3'), y1: hs('y1') }),
       }] : []),
       {
         id: 'exp-rate',

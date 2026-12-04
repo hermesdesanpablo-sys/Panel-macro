@@ -280,9 +280,14 @@ export async function mockFetch(input, init = {}) {
     ]);
   }
   // RBI: lista de rondas del SPF (fechas en <b>Mon DD, AAAA<b>) y la página de cada ronda con los Annex 1–4.
-  if (url.host === 'www.rbi.org.in' && u.includes('BimonthlyPublications.aspx')) {
+  if (url.host === 'www.rbi.org.in' && u.includes('BimonthlyPublications.aspx') && !u.includes('Households')) {
     const row = (date, id, n) => `<tr><td class="tableheader" colspan="4"><b>${date}<b></td></tr><tr><td><a class='link2' href=PublicationsView.aspx?id=${id}>Survey of Professional Forecasters on Macroeconomic Indicators– Results of the ${n} Round</a></td></tr>`;
     return text(`<table><tr><td class="tableheader"><b>Dec 04, 2026<b></td></tr><tr><td>Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round</td><td><a href='x.PDF'><img alt='PDF - Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round'></a></td></tr>${row('Oct 07, 2026', 24086, '102nd')}${row('Aug 05, 2026', 24072, '101st')}</table>`);
+  }
+  // RBI: lista de la encuesta de hogares (IESH); la ronda del 4-dic solo en PDF.
+  if (url.host === 'www.rbi.org.in' && u.includes('BimonthlyPublications.aspx') && u.includes('Households')) {
+    return text(`<table><tr><td class="tableheader"><b>Dec 04, 2026<b></td></tr><tr><td>Households’ Inflation Expectations Survey</td></tr>
+      <tr><td class="tableheader"><b>Oct 07, 2026<b></td></tr><tr><td><a class='link2' href=PublicationsView.aspx?id=24089>Households’ Inflation Expectations Survey</a></td></tr></table>`);
   }
   // RBI: comunicados (lista y detalle): resolución del MPC y "Forward Looking Surveys" con el link a la página de la ronda 103.
   if (url.host === 'www.rbi.org.in' && u.includes('BS_PressReleaseDisplay.aspx')) {
@@ -294,7 +299,12 @@ export async function mockFetch(input, init = {}) {
       <p>2. After a detailed assessment ..., the MPC voted to increase the policy repo rate under the liquidity adjustment facility (LAF) by 50 bps to 6.00 per cent. Consequently, ...</p>`);
   }
   if (url.host === 'www.rbi.org.in' && u.includes('PublicationsView.aspx')) {
-    if (u.endsWith('24132')) return text('<html><body>Inflation Expectations Survey of Households</body></html>');
+    if (u.endsWith('24132')) return text('<html><body>Households’ Inflation Expectations Survey (página todavía vacía)</body></html>');
+    if (u.endsWith('24089')) {
+      const r = (m, p, a, b) => `<tr><td>${m}</td>${[p + 0.7, 0.1, p, 0.1, a + 0.6, 0.1, a, 0.2, b, 0.1, b, 0.1].map((x) => `<td>${x.toFixed(1)}</td>`).join('')}</tr>`;
+      return text(`<html><body><p>Households’ Inflation Expectations Survey</p><p>Table 3: Household Inflation Expectations – Current Perception, Three Months and One Year Ahead Expectations</p>
+        <table><tr><td></td><td>Current Perception</td></tr>${r('Jul-26', 7.8, 9.2, 9.4)}${r('Sep-26', 8.4, 9.9, 10.0)}</table><p>Table 4: ...</p></body></html>`);
+    }
     const late = u.endsWith('24086') || u.endsWith('24131');
     const r103 = u.endsWith('24131') ? '<p>Survey of Professional Forecasters on Macroeconomic Indicators – Results of the 103rd Round</p>' : '';
     const tr = (...c) => `<tr>${c.map((x) => `<td>${x}</td>`).join('')}</tr>`;
