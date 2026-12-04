@@ -175,7 +175,7 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 | 🇦🇷 | ✔ TAMAR (BCRA 44; sin tasa de política desde jul-25) y pases 1d (150) | ✔ INDEC vía BCRA (27 m/m, 28 a/a) | ✔ REM: 12m (BCRA 29, con historia) + planilla completa (inflación, TAMAR, TC, PIB, fiscal) | ✔ BADLAR; EMBI (BCRD); ❌ curva en pesos | ✔ A3500 + bandas | ✔ ARGT | ✔ IPC INDEC 15-dic-2026 |
 | 🇨🇱 | ✔ BDE F022.TPM | ✔ BDE IPC var. 12m | ✔ EEE (inflación 11/23m, TPM por plazo, PIB) y EOF (TPM e inflación 12m); ✔ BCP−BCU 10Y | ✔ BCP 2Y/10Y, BCU 10Y | ✔ dólar observado | ✔ ECH; IPSA mensual (BDE) | ✔ dic-2026; ❌ 2027 (publicado, no accesible) |
 | 🇵🇪 | ✔ BIS D.PE | ✔ BIS M.PE.771 (lag ~2 meses) | FMI WEO (dic/dic próximo año); ❌ encuesta BCRP (API bloqueada) | ✔ EMBI; ❌ curva en soles | ✔ Yahoo PEN=X | ✔ EPU; ❌ S&P/BVL sin historia en Yahoo | ❌ BCRP e INEI (sin calendario legible) |
-| 🇮🇳 | ✔ BIS D.IN (lag ~1 mes) | ✔ BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
+| 🇮🇳 | ✔ BIS D.IN + última resolución del MPC | ✔ BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
 | 🇯🇵 | ✔ BoJ call O/N (STRDCLUCON) | ✔ BIS WS_LONG_CPI M.JP.771 | ✔ Tankan infl. 1a; proxy JGB 2Y − call | ✔ MOF JGB 2Y/10Y/30Y | ✔ Yahoo JPY=X | ✔ EWJ/^N225 | ✔ BoJ 2026–2027 |
 
 ### Notas de Crédito USD (onvista)
@@ -250,7 +250,10 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   en curso y siguiente: media, **mediana**, máx, mín, q1, q3), Annex 3 (trimestrales en bloques de 4 columnas; fila "Policy Repo Rate (end-period)"),
   Annex 4 (IPC general y núcleo por trimestre). Se leen las 6 últimas rondas con página HTML: IPC, núcleo y repo "a 12 meses" = último trimestre
   del pronóstico (t+4), con historia por ronda. La ronda más nueva a veces sale solo en PDF; los PDF de rbidocs.rbi.org.in responden con un
-  desafío anti-bot (no se usan): se muestra la anterior hasta que aparece la página. Año fiscal abr–mar: Q1 = abr–jun (`fyQuarterEnd`).
+  desafío anti-bot (no se usan). Ronda que la lista muestra solo en PDF: se busca su página en el comunicado "Forward Looking Surveys"
+  (`BS_PressReleaseDisplay.aspx`, links `PublicationsView.aspx?id=`); la página puede existir vacía unas horas. Año fiscal abr–mar: Q1 = abr–jun (`fyQuarterEnd`).
+- Repo: BIS (D.IN) llega con ~1 mes de atraso; `rbiMpcDecision` lee la última "Resolution of the Monetary Policy Committee" de la lista de
+  comunicados ("MPC voted ... policy repo rate ... to X per cent"; fecha = último día de la reunión) y la agrega a la serie.
 
 ### Notas de Japón
 - BoJ API (sin clave): `https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=<DB>&code=<CODE>&startDate=<AAAAMM | AAAA0T>`.

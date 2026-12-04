@@ -7,7 +7,10 @@
   - Tabla anual (AF 2026-27 y 2027-28): PIB, IPC, núcleo, G-sec 10Y y letra 91 días a fin de período, déficit fiscal, cuenta corriente.
   - Trayectoria trimestral (IPC, núcleo y repo) y gráfico de la repo esperada por trimestre.
   - `exp_cpi` y `exp_rate` ahora son de la encuesta (antes FMI y proxy 3M − repo): India se compara igual que el resto en Mundo y Comparar.
-- Ronda 103 (4-dic-2026) publicada solo en PDF por ahora: se muestra la 102 (7-oct) hasta que el RBI suba la página.
+- Ronda nueva: si la lista la muestra solo en PDF, se busca su página en el comunicado "Forward Looking Surveys" del RBI. La 103 (4-dic-2026)
+  tiene la página creada pero todavía vacía: se muestra la 102 (7-oct) con un aviso, y la 103 entra sola cuando el RBI cargue las tablas.
+- **Repo al día:** el BIS publica la repo con ~1 mes de atraso; ahora se suma la última resolución del MPC (comunicados del RBI). Hoy:
+  suba de 50 pb a 6,00% (el panel mostraba 5,50%).
 - Verificado: contra las páginas reales del RBI; `npm test` OK; `npm run build` OK; captura del panel.
 
 ## 0.25.3 — 2026-12-01 (Aviso de versión nueva)

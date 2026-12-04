@@ -11,19 +11,49 @@ import { getText, clean } from './util.js';
 
 export const RBI_SPF_LIST = 'https://www.rbi.org.in/Scripts/BimonthlyPublications.aspx?head=Survey%20of%20Professional%20Forecasters%20-%20Bi-monthly';
 export const RBI_VIEW = (id) => `https://www.rbi.org.in/Scripts/PublicationsView.aspx?id=${id}`;
+export const RBI_PRESS = 'https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx';
 const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 const dec = (s) => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).replace(/\s+/g, ' ').trim();
 const text = (h) => dec(h.replace(/<[^>]+>/g, ' '));
 
-/** Página de la lista → [{ id, round, date }] (más nueva primero; solo las rondas con página HTML). */
+/** Página de la lista → [{ id, round, date }] (más nueva primero). `id` es null si la ronda todavía está solo en PDF. */
 export function parseSpfList(html) {
   const out = [];
   let date = null;
-  for (const m of html.matchAll(/<b>\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\s*<b>|PublicationsView\.aspx\?id=(\d+)>([^<]*Professional Forecasters[^<]*)</g)) {
-    if (m[1]) date = `${m[3]}-${String(MON[m[1]]).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
-    else out.push({ id: +m[4], round: +(/(\d+)(st|nd|rd|th) Round/.exec(m[5])?.[1] || 0), date });
+  for (const m of html.matchAll(/<b>\s*([A-Z][a-z]{2}) (\d{1,2}), (\d{4})\s*<b>|(?:PublicationsView\.aspx\?id=(\d+)>|alt='PDF - )([^<']*Professional Forecasters[^<']*Round)/g)) {
+    if (m[1]) { date = `${m[3]}-${String(MON[m[1]]).padStart(2, '0')}-${m[2].padStart(2, '0')}`; continue; }
+    const round = +(/(\d+)(st|nd|rd|th) Round/.exec(m[5])?.[1] || 0);
+    const prev = out.find((r) => r.round === round);
+    if (prev) { if (m[4]) prev.id = +m[4]; } else out.push({ id: m[4] ? +m[4] : null, round, date });
   }
   return out;
+}
+
+/** Lista de comunicados → links (prid) por título: el más nuevo primero. */
+export function parsePressList(html) {
+  return [...html.matchAll(/BS_PressReleaseDisplay\.aspx\?prid=(\d+)>([^<]+)</g)].map((m) => ({ prid: +m[1], title: dec(m[2]) }));
+}
+
+/** Resolución del MPC → { rate, date, move } (la tasa repo vigente desde el último día de la reunión). */
+export function parseMpcResolution(html) {
+  const t = text(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ''));
+  const d = /Resolution of the Monetary Policy Committee\s*(?:\([^)]*\)\s*)?([A-Z][a-z]+) (\d{1,2})(?:\s*(?:to|-|–)\s*(?:([A-Z][a-z]+) )?(\d{1,2}))?, (\d{4})/.exec(t);
+  const r = /MPC (?:voted|decided)[^.]*?policy repo rate[^.]*?(?:to|at) (\d+(?:\.\d+)?) per cent/i.exec(t);
+  if (!d || !r) throw new Error('RBI MPC: no encuentro la fecha o la tasa repo en la resolución');
+  const month = d[3] || d[1];
+  const MM = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].indexOf(month) + 1;
+  const day = d[4] || d[2];
+  const move = /increase|hike|raise/i.test(r[0]) ? 'sube' : /reduce|cut|decrease|lower/i.test(r[0]) ? 'baja' : 'mantiene';
+  return { rate: Number(r[1]), date: `${d[5]}-${String(MM).padStart(2, '0')}-${String(day).padStart(2, '0')}`, move };
+}
+
+/** Última decisión de tasa del MPC (lista de comunicados → resolución). */
+export async function rbiMpcDecision() {
+  const list = parsePressList(await getText(RBI_PRESS, { timeout: 20000 }));
+  const pr = list.find((x) => /Resolution of the Monetary Policy Committee/i.test(x.title));
+  if (!pr) throw new Error('RBI: no hay una resolución del MPC entre los últimos comunicados');
+  const url = `${RBI_PRESS}?prid=${pr.prid}`;
+  return { ...parseMpcResolution(await getText(url, { timeout: 20000 })), url };
 }
 
 /** Tablas de la página → filas de celdas de texto, agrupadas por "Annex N". */
@@ -88,10 +118,31 @@ export function fyQuarterEnd(q) {
 export async function rbiSpf(n = 6) {
   const list = parseSpfList(await getText(RBI_SPF_LIST, { timeout: 20000 }));
   if (!list.length) throw new Error('RBI SPF: la lista de rondas vino vacía (¿cambió la página?)');
-  const pages = await Promise.allSettled(list.slice(0, n).map(async (r) => ({ ...r, url: RBI_VIEW(r.id), ...parseSpfRound(await getText(RBI_VIEW(r.id), { timeout: 20000 })) })));
+  // Ronda nueva que la lista todavía muestra solo en PDF: su página suele estar linkeada desde el comunicado "Forward Looking Surveys".
+  const pending = list.filter((r) => !r.id);
+  if (pending.length) {
+    try {
+      const press = parsePressList(await getText(RBI_PRESS, { timeout: 20000 })).filter((x) => /Forward Looking Surveys/i.test(x.title)).slice(0, 2);
+      for (const p of press) {
+        const html = await getText(`${RBI_PRESS}?prid=${p.prid}`, { timeout: 20000 });
+        const ids = [...new Set([...html.matchAll(/PublicationsView\.aspx\?id=(\d+)/gi)].map((m) => +m[1]))];
+        for (const id of ids) {
+          const page = await getText(RBI_VIEW(id), { timeout: 20000 });
+          const rn = +(/Results of the (\d+)(st|nd|rd|th) Round/.exec(page)?.[1] || 0);
+          const r = pending.find((x) => x.round === rn);
+          if (r) { r.id = id; r.html = page; }
+        }
+      }
+    } catch { /* sin comunicado: quedan las rondas con página */ }
+  }
+  const withPage = list.filter((r) => r.id);
+  const pages = await Promise.allSettled(withPage.slice(0, n).map(async (r) => ({ ...r, url: RBI_VIEW(r.id), ...parseSpfRound(r.html || await getText(RBI_VIEW(r.id), { timeout: 20000 })), html: undefined })));
   const rounds = pages.filter((p) => p.status === 'fulfilled').map((p) => p.value).sort((a, b) => (a.date < b.date ? -1 : 1));
   if (!rounds.length) throw new Error(`RBI SPF: ninguna ronda se pudo leer (${pages[0]?.reason?.message})`);
   // Historia por ronda (fecha = publicación): IPC y repo esperados ~12 meses adelante (último trimestre del pronóstico, t+4).
   const at12 = (k) => clean(rounds.map((r) => ({ d: r.date, v: r[k].at(-1)?.v })).filter((p) => p.v != null));
-  return { rounds, latest: rounds.at(-1), cpi12: at12('cpi'), repo12: at12('repo'), core12: at12('core') };
+  // Ronda publicada solo en PDF (o con la página todavía vacía): se avisa cuál es.
+  const newest = list[0];
+  const waiting = newest && newest.round > rounds.at(-1).round ? newest : null;
+  return { rounds, latest: rounds.at(-1), waiting, cpi12: at12('cpi'), repo12: at12('repo'), core12: at12('core') };
 }
