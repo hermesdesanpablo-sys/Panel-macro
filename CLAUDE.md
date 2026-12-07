@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -40,6 +40,8 @@ api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): rea
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
+api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
+scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
 api/_lib/store.js           Guardado chico entre pedidos: Runtime Cache de Vercel (@vercel/functions); Map en memoria fuera de Vercel
 api/_lib/officialActuals.js Dato oficial fuera de EE.UU. para el calendario: StatCan (CA), ONS (UK), BCE y Eurostat (EZ), BoJ (JP)
 api/_lib/latamCal.js        Inflación de AR, BR, CL, CO y MX para el calendario (fecha oficial + encuesta del banco central + dato oficial)
@@ -48,7 +50,10 @@ api/_lib/relval.js          Valuación relativa: z por ventana, calidad del P/E 
 api/_lib/rbispf.js          India (RBI): encuesta SPF (Annex 1–4), encuesta de hogares IESH (Table 3) y última resolución del MPC
 api/_lib/eme.js             Colombia: Encuesta mensual de expectativas de analistas (EME) del BanRep (planilla histórica de Suameca)
 api/_lib/a3.js              A3 Mercados: dólar UST$T (stream SSE de la portada); sin operaciones, A3500 del BCRA
-src/signals.js              Señales y conclusión de Comparar: P/E relativo 25, reversión del precio 10 (5 con tendencia), momentum 15, FX 20, inflación 15, tasas 15
+src/model.js                Modelos de Comparar: países v3 y sectores s1 (pesos y signos calibrados con la prueba hacia atrás); lo usan signals.js, backtest.js y sectors.js
+src/signals.js              Señales y conclusión de Comparar: países (v3: P/E 30, reversión 30 si ADF, momentum 20, tasas 20, tasa real 15, dólar 15, EMBI 15 — los últimos cinco en contra) y sectores (s1)
+api/_lib/sectors.js         Long/short de sectores de EE.UU. (SPDR): factores, sensibilidad macro (OLS), prueba hacia atrás (?c=sbt), par (?c=spair&a=XLK&b=XLU) y matriz (?c=spairs)
+api/_lib/backtest.js        Prueba hacia atrás del modelo (55 pares, semanal, 2016–hoy; ?c=bt, caché 24 h), ratio de cobertura y prueba de reversión a la media (ADF, vida media)
 api/_lib/fedprobs.js        Probabilidades de la Fed por reunión: futuros ZQ (método FedWatch, cálculo propio) y Polymarket (API Gamma)
 api/_lib/treasury.js        Licitaciones del Tesoro: cronograma tentativo (PDF) + TreasuryDirect (anunciadas y resultados)
 api/_lib/sources/rank.js    Ranking de emisores (8 de LatAm): 5 pilares ponderados, solo datos 2025+, vs spread EMBI
@@ -339,6 +344,14 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   es caché con desalojo, no base de datos; si se pierde, ese día queda sin el dato de Myfxbook.
 - Descartados para el calendario: TradingView (403), Trading Economics (la cuenta guest se discontinuó, 410), Forex Factory semana siguiente (404).
 
+### Notas de fotos diarias e índice de sorpresas
+- Rama `data` (la crea la acción; Vercel no la despliega: `vercel.json` → `git.deploymentEnabled.data = false`). Archivos: `calendar/AAAA-MM.json`
+  (eventos de Myfxbook con dato o consenso) y `pe/AAAA.json` (fecha → ETF → pe de iShares, peFwd de State Street, msciPe/msciPeFwd, wpe).
+  El panel los lee de `raw.githubusercontent.com/hermesdesanpablo-sys/Panel-macro/data/...` (repo público).
+- Índice de sorpresas (`surprise.js`): sorpresa = (dato − consenso) / desvío de las sorpresas previas del mismo indicador (≥ 6) o escala por unidad;
+  recorte ±3; desempleo y pedidos de subsidio invertidos; sin licitaciones, tasas, reservas ni discursos. Inflación y precios en un índice aparte.
+  Índice = promedio ponderado por impacto con vida media de 30 días sobre 90 días, × 33. Historia propia desde el 30-nov-2026.
+
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,
   movimiento extremo de mercado, escalada geopolítica, renuncia, "breaking", o la misma noticia en ≥3 medios. Se resalta en la UI con etiqueta
@@ -355,6 +368,35 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - No se cargan fechas estimadas: si un calendario no se puede leer (BCRP, INEI, BCCh), queda vacío y anotado como pendiente.
 - Político: `POLITICAL_EVENTS` (kind `pol`, `tentative` → "previsto") y `POLITICAL_UNDATED` (sin fecha). `country.js` los agrega
   a cada país fuera del tope de 20 eventos. Revisar cada trimestre (PASO 2027 en discusión; decreto de Francia antes del 7-feb-2027).
+
+### Notas de Comparar (modelo y prueba hacia atrás)
+- `backtest.js`: datos de los 11 países (ETF MSCI con dividendos 10 años y monedas de Yahoo; P/E mensual de worldperatio; IPC y tasa de política del
+  BIS). Cada semana se recalculan los factores con la información disponible en esa fecha (IPC con 45 días de rezago, ventanas que terminan en t) y se
+  comparan con el rendimiento del cociente a 13 y 26 semanas. Métricas: IC (correlación), acierto de signo, rendimiento medio de señales fuertes/sesgos.
+- Resultado (7-dic-2026, 26 semanas): el modelo v1 (todos los factores a favor) acertaba 43–44% con −3% promedio. Momentum, moneda y tasas
+  funcionaban al revés (IC negativo); el P/E relativo positivo; la reversión del precio solo en pares que pasan el ADF (IC +0,10 vs −0,02).
+  v2 (P/E 30, reversión 30 si ADF, momentum 20 y tasas 20 en contra): 53–56% de acierto, +1,9/+2,5% por señal fuerte en cada mitad.
+  Los signos se eligieron mirando toda la historia (los que coinciden en las dos mitades): evidencia moderada, no prueba fuera de muestra pura.
+  Sin Argentina los resultados son parecidos o mejores (v2 2ª mitad 58%, +3,6%).
+- v3 (7-dic-2026) agrega, en contra: tasa real (política − IPC; IC −0,05/−0,11), régimen del dólar (DXY 3 meses × emergente − desarrollado; −0,11/−0,04)
+  y EMBI (cambio de 3 meses, solo AL; −0,09/−0,01). Términos de intercambio (`TOT_EXPOSURE` × cobre/petróleo/soja/oro) sin señal → informativo.
+  Resultado: señales fuertes 55%/63% de acierto y +2,5%/+5,4% (1ª/2ª mitad), contra 53%/56% y +1,9%/+2,5% de v2.
+  En vivo, el endpoint `pair` calcula estos factores con `buildObservations(..., { latest: true })` sobre los datos de los dos países: mismo código que la prueba.
+- Informativos sin prueba: crecimiento de ganancias implícito (P/E / P/E forward de MSCI, solo hay dato de hoy) y eventos políticos de 6 meses (Agenda).
+- Reversión a la media: ADF simple sobre el logaritmo del cociente semanal de 5 años (valor crítico −2,86) y vida media −ln2/ln(1+b).
+- Cobertura (`hedgeRatio`): beta y cociente de volatilidades con rendimientos semanales de 2 años.
+- worldperatio (`cleanWorldPe`): descarta picos aislados (×2 contra la mediana de 3 meses antes y 3 después; últimos meses ×2,5 contra los 6 previos) y
+  valores ≤ 0; si el P/E diario es anómalo usa el último mensual y recalcula el z de su tabla. El 7-dic-2026 publicó Brasil 0,26 y Perú 2,58.
+  No hay otra fuente gratuita con historia de P/E por país/sector: la propia se arma guardando fotos diarias (pendiente 6).
+
+### Notas de Comparar – Sectores de EE.UU.
+- 11 SPDR Select Sector (sin SPY). Precios de Yahoo con dividendos; P/E de worldperatio (filtrado; en la prueba hacia atrás solo meses posteriores al
+  lanzamiento de cada ETF, `ETF_LAUNCH`); fundamentos de State Street (P/E forward, crecimiento esperado de ganancias, P/B, flujos) desde el endpoint `val`.
+- Macro (todo Yahoo, sin claves): ^TNX (10 años), ^TNX − ^IRX (pendiente 10Y − 3M), HYG/IEF (crédito), DX-Y.NYB (dólar), CL=F (petróleo). Factor macro:
+  OLS de 156 semanas de los rendimientos del cociente contra los cambios semanales de esas 5 variables × su cambio de 13 semanas (±5% → ±1).
+- Prueba hacia atrás (7-dic-2026, 26 semanas): reversión del precio IC +0,14 (+0,20 con ADF), momentum de 12 meses +0,03 en las dos mitades;
+  P/E relativo (−0,15 / +0,14), momentum de 13 semanas y macro cambian de signo → informativos. Modelo s1: reversión 70 + momentum 12 meses 30:
+  57% de acierto y +3,1% por señal fuerte (2021–2026; la reversión necesita 5 años de historia). A 13 semanas: 62%, +3,5%.
 
 ### Notas de Valuación (iShares)
 - P/E y P/B: `blackrock.com/varnish-api/.../api/v2/get-product-data?appType=PRODUCT_PAGE&appSubType=ISHARES&targetSite=us-ishares&locale=en_US&userType=individual&portfolioId=<id>&component=fundamentalsAndRisk`.
@@ -397,8 +439,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 4. Colombia: TES de mercado intradiario (hoy: curva cero cupón diaria del BanRep, con ~1 semana de atraso).
    Argentina: Merval sin historia en Yahoo/Stooq (solo ARGT en Mundo).
 5. Valuación: flujos de ARGT/COLO (Global X responde 429); historia del P/E forward (solo LSEG/Datastream).
-6. Persistir snapshots diarios (p.ej. Vercel KV / Postgres + cron) para tener historia propia de variables
-   que la fuente no guarda (strip de futuros completo, forwards por plazo, encuestas).
+6. Fotos diarias: ✔ calendario (dato y consenso) y P/E por ETF en la rama `data` (acción programada de GitHub, 12:40 y 23:40 UTC).
+   Falta sumar: strip de futuros completo, forwards por plazo, encuestas. Cuando haya ~1 año de P/E propio, usarlo en lugar de worldperatio.
 7. Si se conecta LSEG: adaptador `lseg` para DI futuro, OIS (USD/EURCAD), swaps TIIE/IBR y TES/Mbono.
 
 ## Convenciones

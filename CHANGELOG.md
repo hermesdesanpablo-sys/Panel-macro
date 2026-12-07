@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.31.0 — 2026-12-07 (Solapas más livianas)
+- **Mundo**: las 9 tablas de rendimiento pasan a una sola tarjeta con selector de grupo (alto de la página 7.678 → 4.147 px).
+- **Países**: se sacan los chips de variación de las tarjetas KPI (repetían la tabla de Dinámica).
+- **Comparar**: fuera los gráficos de tasa a 10 años y MSCI base 100 (los cubren el cociente y la tabla de factores); la prueba hacia atrás queda
+  plegada con una línea de resumen.
+- **Crédito USD**: "Indicadores de cada pilar" plegable; el ranking de bonos pasa a llamarse "Rendimiento y spread de los bonos en USD, por emisor".
+- Verificado: `npm test` OK; `npm run build` OK; capturas en modo ejemplo sin errores.
+
+## 0.30.0 — 2026-12-07 (Fotos diarias e índice de sorpresas económicas)
+- **Fotos diarias** (`scripts/snapshot.mjs` + `.github/workflows/snapshot.yml`, 12:40 y 23:40 UTC): guardan en la rama `data` del repo los eventos del
+  calendario con dato real y consenso, y el P/E de cada ETF (iShares, State Street, MSCI, worldperatio). Así se arma historia propia, incluida la del P/E,
+  sin depender de worldperatio. Sin claves ni base de datos; Vercel no despliega esa rama.
+- **Agenda → Sorpresas**: índice de sorpresas económicas por moneda (actividad e inflación por separado), con evolución y las sorpresas más grandes.
+  La historia empieza el 30-nov-2026 y se completa con el tiempo.
+- Verificado: fotos con datos reales (55 eventos, 25 ETF); `npm test` OK (escala, signos, exclusiones, separación); `npm run build` OK.
+
+## 0.29.0 — 2026-12-07 (Comparar países: modelo v3 con tasa real, dólar y EMBI)
+- **Factores nuevos probados en la prueba hacia atrás**: tasa real, régimen del dólar, riesgo soberano (EMBI) y términos de intercambio.
+  Los tres primeros funcionan en contra (los movimientos de 3 meses tienden a revertirse) en las dos mitades; términos de intercambio sin señal.
+- **Modelo v3** = v2 + tasa real 15 + dólar 15 + EMBI 15 (en contra): señales fuertes 55%/63% de acierto y +2,5%/+5,4% por señal a 26 semanas.
+  La tarjeta de la prueba compara v3, v2 y v1.
+- **Informativos**: crecimiento de ganancias implícito (MSCI) y eventos políticos de los próximos 6 meses (Agenda) en la conclusión.
+- Verificado: prueba con datos reales; `npm test` OK; `npm run build` OK.
+
+## 0.28.0 — 2026-12-07 (Comparar: long/short de sectores de EE.UU.)
+- **Comparar → Sectores de EE.UU.**: cualquier par de los 11 SPDR (XLK, XLF, XLE…): cociente con velas y z de 3/5/10 años, prueba de reversión,
+  conclusión, sensibilidad macro (tasa 10 años, pendiente, crédito, dólar, petróleo) con el aporte de cada una, fundamentos de State Street (P/E forward,
+  crecimiento esperado de ganancias, P/B, flujos), cobertura del par, prueba hacia atrás y matriz de los 110 pares.
+- **Modelo de sectores calibrado** (s1): reversión del precio relativo 70 + momentum de 12 meses 30; P/E, momentum de 13 semanas y macro informativos
+  (cambian de signo entre períodos). Prueba: 57% de acierto y +3,1% por señal fuerte a 26 semanas (2021–2026).
+- P/E de sectores: no hay fuente gratuita con historia más confiable que worldperatio; se filtra (ver 0.27.0) y se muestran los ratios actuales de State Street.
+- Verificado: con datos reales (XLK/XLU, prueba de 55 pares); `npm test` OK; `npm run build` OK; capturas.
+
+## 0.27.0 — 2026-12-07 (Comparar: prueba hacia atrás, modelo v2, cobertura y reversión a la media)
+- **Prueba hacia atrás** (`api/_lib/backtest.js`, endpoint `bt`, caché 24 h): 55 pares, semanal desde 2016, rendimiento del cociente a 13 y 26 semanas,
+  con la información disponible en cada fecha. Tarjeta nueva en Comparar con el resultado por factor y por modelo.
+- **El modelo anterior no anticipaba**: sus señales "long/short" acertaban 43–44% con −3% promedio a 26 semanas. Momentum, moneda y tasas iban al revés.
+- **Modelo v2** (`src/model.js`): P/E relativo 30; reversión del precio 30 solo si el cociente pasa la prueba de reversión a la media (ADF);
+  momentum 20 y tasas 20 en contra; moneda e inflación quedan como informativos. En la prueba: 53–56% de acierto y +1,9/+2,5% por señal fuerte.
+- **Cómo armar el par**: monto a vender del otro país por cada USD 100 (neutral a la beta y a la volatilidad) y correlación.
+- **worldperatio con datos anómalos**: el 7-dic publicó Brasil 0,26 y Perú 2,58. Filtro de picos aislados (conserva cambios de nivel reales), P/E diario
+  y z corregidos, y aviso en Comparar y Valuación.
+- Verificado: prueba hacia atrás con datos reales (55 pares, 28.050 observaciones); `npm test` OK; `npm run build` OK; capturas.
+
 ## 0.26.1 — 2026-12-04 (India: encuesta de hogares del RBI)
 - **Expectativas de inflación de los hogares (IESH)**, bimestral (~6.000 hogares en 19 ciudades): KPI de inflación esperada a 1 año
   (10,0% en la encuesta de septiembre), a 3 meses (9,9%) y percibida hoy (8,4%), con historia de 7 rondas, y un gráfico de las tres.

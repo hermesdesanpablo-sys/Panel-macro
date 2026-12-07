@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNewVersion } from './version.js';
-import { CountryPanel, WorldPanel, AgendaPanel, ComparePanel, UsdPanel, SustPanel, ValPanel, RankPanel, NewsPanel, EconCalendar } from './components/Panels.jsx';
+import { CountryPanel, WorldPanel, AgendaPanel, ComparePanel, UsdPanel, SustPanel, ValPanel, RankPanel, NewsPanel, EconCalendar, SurprisePanel } from './components/Panels.jsx';
 import { CountryMenu } from './components/CountryMenu.jsx';
 import { POLITICAL_UNDATED } from '../api/_lib/calendar.js';
 import { fmtDate } from './format.js';
@@ -60,14 +60,14 @@ function AgendaTabs({ cal, calState, agenda }) {
     <>
       <div className="subtabs">
         <div className="seg" role="tablist" aria-label="Agenda">
-          {[['cal', 'Calendario económico'], ['agenda', 'Agenda (próximos meses)']].map(([k, l]) => (
+          {[['cal', 'Calendario económico'], ['surprise', 'Sorpresas'], ['agenda', 'Agenda (próximos meses)']].map(([k, l]) => (
             <button key={k} role="tab" aria-selected={sub === k} className={sub === k ? 'on' : ''} onClick={() => pick(k)}>{l}</button>
           ))}
         </div>
       </div>
       {sub === 'cal' ? (
         cal ? <EconCalendar data={cal} /> : <div className="empty big">{calState && calState !== 'loading' ? `Error: ${calState}` : 'Cargando…'}</div>
-      ) : (
+      ) : sub === 'surprise' ? <SurprisePanel /> : (
         <section className="card" id="agenda-all">
           <h2 className="title"><Flag id="agenda" /> Agenda consolidada</h2>
           <AgendaPanel events={agenda} undated={POLITICAL_UNDATED} />
@@ -189,7 +189,7 @@ export default function App() {
       )}
 
       <main>
-        {tab === 'compare' && <h2 className="title"><Flag id="compare" /> Comparar países</h2>}
+        {tab === 'compare' && <h2 className="title"><Flag id="compare" /> Comparar</h2>}
         {tab !== 'agenda' && current && (
           <h2 className="title">
             <Flag id={current.id} /> {current.name}

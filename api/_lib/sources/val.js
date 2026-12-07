@@ -220,7 +220,7 @@ export default async function valuation() {
       url: c.pid ? pageUrl(c.pid) : null,
       // worldperatio: P/E diario, historia y estadísticas.
       wpe: W && {
-        pe: W.pe, date: W.date, etf: W.etf, stats: W.stats, quality: wpeQuality(W), url: WPE_URL(c.wpe), note: c.wpeNote || null,
+        pe: W.pe, date: W.date, etf: W.etf, stats: W.stats, quality: wpeQuality(W), url: WPE_URL(c.wpe), note: c.wpeNote || null, anomalyNote: W.anomalyNote || null,
         history: W.history.filter((p) => p.d >= HIST_FROM),
       },
       msci: msciRow(c),

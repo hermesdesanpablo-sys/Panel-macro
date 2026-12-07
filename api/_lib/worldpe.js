@@ -35,6 +35,43 @@ export function parseWorldPe(html) {
   return { pe: parseFloat(cur[1]), date: longDate(cur[2]), etf, history, stats };
 }
 
+/**
+ * Filtro de datos anómalos: worldperatio a veces publica valores absurdos (p.ej. Brasil/EWZ 0,26 y Perú/EPU 2,58 el 7-dic-2026, contra
+ * 11 y 14 el mes anterior). Se descartan los picos aislados: un punto mensual que se aparta más de ×2 de la mediana de sus vecinos (3 meses
+ * antes y 3 después) o que es ≤ 0. Un cambio de nivel real persiste en los meses siguientes y no se descarta (p.ej. la caída de 2008).
+ * Los últimos meses, sin vecinos posteriores, se comparan con los 6 anteriores con un margen más amplio (×2,5). Si el P/E diario es anómalo
+ * se usa el último mensual válido. `anomalies` lista lo descartado, para avisarlo en la UI.
+ */
+export function cleanWorldPe(w) {
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2 : null; };
+  const H = w.history;
+  const anomalies = [];
+  const history = H.filter((p, i) => {
+    const after = H.slice(i + 1, i + 4).map((x) => x.v).filter((v) => v > 0);
+    const before = H.slice(Math.max(0, i - (after.length ? 3 : 6)), i).map((x) => x.v).filter((v) => v > 0);
+    const ref = med([...before, ...after]);
+    const lim = after.length ? 2 : 2.5;
+    const bad = !(p.v > 0) || (ref != null && (p.v / ref > lim || p.v / ref < 1 / lim));
+    if (bad) anomalies.push({ d: p.d, v: p.v, ref });
+    return !bad;
+  });
+  const ref = med(history.slice(-6).map((x) => x.v));
+  let pe = w.pe;
+  let stats = w.stats;
+  if (!(pe > 0) || (ref != null && (pe / ref > 2.5 || pe / ref < 0.4))) {
+    anomalies.push({ d: w.date, v: pe, ref, daily: true });
+    pe = history.at(-1)?.v ?? null;
+    // La tabla de worldperatio (z por ventana) se calculó con el valor anómalo: se recalcula el z y la lectura con el P/E corregido.
+    const lab = (z) => (z > 2 ? 'Expensive' : z > 1 ? 'Overvalued' : z < -2 ? 'Cheap' : z < -1 ? 'Undervalued' : 'Fair');
+    stats = Object.fromEntries(Object.entries(w.stats || {}).map(([k, st]) => { const z = st.sd ? (pe - st.avg) / st.sd : null; return [k, { ...st, z, label: z == null ? st.label : lab(z) }]; }));
+  }
+  // Aviso para la UI: anomalías de los últimos 3 meses.
+  const recent = anomalies.filter((a) => a.d >= new Date(Date.now() - 92 * 864e5).toISOString().slice(0, 10));
+  const fmt = (v) => String(Math.round(v * 100) / 100).replace('.', ',');
+  const anomalyNote = recent.length ? `worldperatio publicó un P/E anómalo (${recent.map((a) => `${fmt(a.v)} el ${a.d}`).join('; ')}, contra ~${fmt(recent[0].ref)}): se descartó y se usa el último mensual válido` : null;
+  return { ...w, pe, stats, history, anomalies, anomalyNote };
+}
+
 export async function worldPe(slug) {
-  return parseWorldPe(await getText(WPE_URL(slug), { timeout: 20000 }));
+  return cleanWorldPe(parseWorldPe(await getText(WPE_URL(slug), { timeout: 20000 })));
 }
