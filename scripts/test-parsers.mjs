@@ -61,9 +61,10 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   if (id === 'bt') {
     const r = p.h26;
     if (!r || r.pairs !== 55) problems.push(`prueba hacia atrás: ${r?.pairs} pares (esperados 55)`);
-    if (r && (r.factors.length !== 6 || r.factors.some((f) => f.all.n < 100))) problems.push('prueba hacia atrás: factores sin observaciones');
-    if (r && (!r.models.v2.all.n || !r.models.v1.all.n)) problems.push('prueba hacia atrás: faltan los modelos');
-    console.log(`${problems.length ? '✗' : '✓'} bt: ${r?.pairs} pares, ${r?.from}…${r?.to}, IC v2 ${r?.models.v2.all.ic?.toFixed(3)}`);
+    const core = ['val', 'rev', 'mom', 'fx', 'cpi', 'rates', 'real', 'usd', 'embi', 'tot'];
+    if (r && (r.factors.length !== 10 || r.factors.filter((f) => core.includes(f.key)).some((f) => f.all.n < 100))) problems.push(`prueba hacia atrás: factores sin observaciones (${r.factors.filter((f) => f.all.n < 100).map((f) => f.key)})`);
+    if (r && (!r.models.v3?.all.n || !r.models.v2?.all.n || !r.models.v1?.all.n)) problems.push('prueba hacia atrás: faltan los modelos');
+    console.log(`${problems.length ? '✗' : '✓'} bt: ${r?.pairs} pares, ${r?.from}…${r?.to}, IC v3 ${r?.models.v3?.all.ic?.toFixed(3)}`);
     problems.forEach((x) => console.log('    ' + x));
     fails += problems.length;
     continue;

@@ -48,8 +48,8 @@ api/_lib/relval.js          Valuación relativa: z por ventana, calidad del P/E 
 api/_lib/rbispf.js          India (RBI): encuesta SPF (Annex 1–4), encuesta de hogares IESH (Table 3) y última resolución del MPC
 api/_lib/eme.js             Colombia: Encuesta mensual de expectativas de analistas (EME) del BanRep (planilla histórica de Suameca)
 api/_lib/a3.js              A3 Mercados: dólar UST$T (stream SSE de la portada); sin operaciones, A3500 del BCRA
-src/model.js                Modelo de Comparar v2 (pesos y signos calibrados con la prueba hacia atrás); lo usan signals.js y backtest.js
-src/signals.js              Señales y conclusión de Comparar (modelo v2): P/E relativo 30, reversión 30 solo si el cociente revierte (ADF), momentum 20 y tasas 20 en contra; moneda e inflación informativos
+src/model.js                Modelos de Comparar: países v3 y sectores s1 (pesos y signos calibrados con la prueba hacia atrás); lo usan signals.js, backtest.js y sectors.js
+src/signals.js              Señales y conclusión de Comparar: países (v3: P/E 30, reversión 30 si ADF, momentum 20, tasas 20, tasa real 15, dólar 15, EMBI 15 — los últimos cinco en contra) y sectores (s1)
 api/_lib/sectors.js         Long/short de sectores de EE.UU. (SPDR): factores, sensibilidad macro (OLS), prueba hacia atrás (?c=sbt), par (?c=spair&a=XLK&b=XLU) y matriz (?c=spairs)
 api/_lib/backtest.js        Prueba hacia atrás del modelo (55 pares, semanal, 2016–hoy; ?c=bt, caché 24 h), ratio de cobertura y prueba de reversión a la media (ADF, vida media)
 api/_lib/fedprobs.js        Probabilidades de la Fed por reunión: futuros ZQ (método FedWatch, cálculo propio) y Polymarket (API Gamma)
@@ -368,6 +368,11 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   v2 (P/E 30, reversión 30 si ADF, momentum 20 y tasas 20 en contra): 53–56% de acierto, +1,9/+2,5% por señal fuerte en cada mitad.
   Los signos se eligieron mirando toda la historia (los que coinciden en las dos mitades): evidencia moderada, no prueba fuera de muestra pura.
   Sin Argentina los resultados son parecidos o mejores (v2 2ª mitad 58%, +3,6%).
+- v3 (7-dic-2026) agrega, en contra: tasa real (política − IPC; IC −0,05/−0,11), régimen del dólar (DXY 3 meses × emergente − desarrollado; −0,11/−0,04)
+  y EMBI (cambio de 3 meses, solo AL; −0,09/−0,01). Términos de intercambio (`TOT_EXPOSURE` × cobre/petróleo/soja/oro) sin señal → informativo.
+  Resultado: señales fuertes 55%/63% de acierto y +2,5%/+5,4% (1ª/2ª mitad), contra 53%/56% y +1,9%/+2,5% de v2.
+  En vivo, el endpoint `pair` calcula estos factores con `buildObservations(..., { latest: true })` sobre los datos de los dos países: mismo código que la prueba.
+- Informativos sin prueba: crecimiento de ganancias implícito (P/E / P/E forward de MSCI, solo hay dato de hoy) y eventos políticos de 6 meses (Agenda).
 - Reversión a la media: ADF simple sobre el logaritmo del cociente semanal de 5 años (valor crítico −2,86) y vida media −ln2/ln(1+b).
 - Cobertura (`hedgeRatio`): beta y cociente de volatilidades con rendimientos semanales de 2 años.
 - worldperatio (`cleanWorldPe`): descarta picos aislados (×2 contra la mediana de 3 meses antes y 3 después; últimos meses ×2,5 contra los 6 previos) y

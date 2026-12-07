@@ -716,7 +716,17 @@ function PairAnalysis({ A, B }) {
       .then((p) => !off && setPair(p)).catch((e) => !off && setErr(e.message));
     return () => { off = true; };
   }, [A.id, B.id]);
-  const sig = pairSignals(A, B, pair);
+  // P/E y P/E forward de MSCI (endpoint de Valuación) para el crecimiento de ganancias implícito.
+  const [val, setVal] = useState(null);
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.val) : fetch('/api/country?c=val').then((r) => (r.ok ? r.json() : null))).then(setVal).catch(() => {});
+  }, []);
+  const msci = (id) => val?.rows?.find((r) => r.cid === id)?.msci;
+  const sig = pairSignals(A, B, pair, { msciA: msci(A.id), msciB: msci(B.id) });
+  // Eventos políticos de los próximos 6 meses (Agenda): riesgo que el modelo no mide.
+  const pol = [A, B].flatMap((p) => (p.calendar || []).filter((e) => e.kind === 'pol' && e.date >= new Date().toISOString().slice(0, 10)
+    && e.date <= new Date(Date.now() + 182 * 864e5).toISOString().slice(0, 10)).map((e) => ({ ...e, who: p.name }))).slice(0, 4);
   const years = { '3A': 3, '5A': 5, '10A': 10 }[range];
   // La ventana elegida define el período del gráfico y la media/desvíos; si no hay historia para esa ventana, la de 5 años.
   const w = pair?.win?.[`y${years}`] || pair?.win?.y5;
@@ -802,6 +812,7 @@ function PairAnalysis({ A, B }) {
         {pair?.hedge && <HedgeBox A={A} B={B} hedge={pair.hedge} fav={sig.verdict.fav} />}
         <ul className="verdict-notes">
           {sig.earningsDriven && <li>El precio relativo está {sig.earningsDriven === 'a' ? `bajo para ${A.name}` : `alto para ${A.name}`}, pero el P/E relativo no: la caída del cociente se explica por las ganancias, no por un abaratamiento. No es una señal de valor.</li>}
+          {pol.length > 0 && <li className="warn-txt">Eventos políticos en los próximos 6 meses (no entran en el modelo): {pol.map((e) => `${fmtDate(e.date)} ${e.event}${e.tentative ? ' (previsto)' : ''}`).join(' · ')}.</li>}
           {pair?.meanReversion && !pair.meanReversion.stationary && <li>El cociente de 5 años no pasa la prueba de reversión a la media (ADF): en la prueba hacia atrás, el z del precio solo anticipó rendimientos en los pares que sí la pasan. Por eso hoy la reversión no pesa.</li>}
           {sig.verdict.kind === 'strong' && <li>Señal contundente: puntaje de al menos ±45 y casi todas las señales con peso en el mismo sentido. En la prueba hacia atrás, estas señales acertaron más de la mitad de las veces (ver abajo).</li>}
           {sig.verdict.kind !== 'strong' && <li>Para recomendar long/short hace falta un puntaje de al menos ±45 con casi todas las señales con peso en el mismo sentido; hoy no se cumple.</li>}
@@ -828,7 +839,7 @@ function HedgeBox({ A, B, hedge, fav }) {
 }
 
 /** Prueba hacia atrás del modelo: cómo le fue a cada factor y al veredicto, con el modelo actual (v2) y el anterior (v1). */
-function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v2', 'Actual (v2)'], ['v1', 'Anterior (v1)']], note = null }) {
+function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v3', 'Actual (v3)'], ['v2', 'v2 (sin tasa real, dólar ni EMBI)'], ['v1', 'v1 (original)']], note = null }) {
   const [bt, setBt] = useState(null);
   const [err, setErr] = useState(null);
   useEffect(() => {
@@ -879,7 +890,7 @@ function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v2', 'Act
               la señal y ese rendimiento (0 = nada; con datos de mercado, 0,05–0,10 ya es útil). Acierto = la señal acertó el sentido.{endpoint === 'bt' && ' Las tasas son la de política (en vivo, igual).'}
               <b> Cuidado:</b> los pesos y signos se eligieron mirando toda la historia (se quedaron los factores que apuntan igual en las
               dos mitades); las ventanas se superponen y los pares están correlacionados, así que la evidencia es moderada.
-              {endpoint === 'bt' && ' Momentum y tasas funcionan "en contra": el país que más subió o más bajó tasas tendió a rendir menos después. Moneda e inflación no mostraron poder estable.'}
+              {endpoint === 'bt' && ' Momentum, tasas, tasa real, dólar y EMBI funcionan "en contra": los movimientos de 3 meses tendieron a revertirse. Moneda, inflación y términos de intercambio no mostraron poder estable. EMBI solo para América Latina.'}
             </span>
             <Source source={endpoint === 'bt' ? 'Cálculo propio: Yahoo, worldperatio y BIS' : 'Cálculo propio: Yahoo y worldperatio'} url={endpoint === 'bt' ? 'https://data.bis.org/' : 'https://finance.yahoo.com/'} />
           </div>

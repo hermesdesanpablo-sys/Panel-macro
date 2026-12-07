@@ -6,20 +6,31 @@
 // - mom   variación del cociente en 13 semanas (±10% → ±1)        peso 20, en contra: el que más subió tiende a rendir menos después
 // - rates baja de la tasa de política en 3 meses, A − B (±75 pb)  peso 20, en contra: el país que más baja tasas tiende a rendir menos
 // - fx, cpi: sin poder predictivo estable en la prueba → solo informativos (peso 0).
+// v3 (7-dic-2026) suma, en contra (los tres con el mismo signo en las dos mitades):
+// - real  tasa real (política − IPC), A − B (±5 pp)               peso 15: el país con tasa real más alta tendió a rendir menos
+// - usd   DXY 3 meses × (emergente − desarrollado) (±5%)          peso 15: después de una suba del dólar, los emergentes se recuperaron
+// - embi  cambio del EMBI en 3 meses, solo América Latina (±100 pb) peso 15: el que más bajó su spread tendió a rendir menos después
+// - tot (términos de intercambio): sin señal → informativo.
+// Prueba (26 semanas): señales fuertes 55% (2016–2021) y 63% (2021–2026) de acierto, +2,5% y +5,4% en promedio; v2: 53%/56%, +1,9%/+2,5%.
 export const MODEL = {
-  version: 'v2',
+  version: 'v3',
   factors: {
     val: { w: 30, sign: 1 },
     rev: { w: 30, sign: 1, needsMeanReversion: true },
     mom: { w: 20, sign: -1 },
     rates: { w: 20, sign: -1 },
+    real: { w: 15, sign: -1 },
+    usd: { w: 15, sign: -1 },
+    embi: { w: 15, sign: -1 },
     fx: { w: 0, sign: 1 },
     cpi: { w: 0, sign: 1 },
+    tot: { w: 0, sign: 1 },
   },
   strong: 0.45,
   tilt: 0.2,
 };
-// Modelo anterior (pesos fijos por criterio, todos a favor), para comparar en la prueba hacia atrás.
+// Modelos anteriores, para comparar en la prueba hacia atrás: v2 (sin real, usd ni embi) y v1 (pesos fijos por criterio, todos a favor).
+export const MODEL_V2 = { val: { w: 30, sign: 1 }, rev: { w: 30, sign: 1, needsMeanReversion: true }, mom: { w: 20, sign: -1 }, rates: { w: 20, sign: -1 } };
 export const MODEL_V1 = { val: { w: 25, sign: 1 }, rev: { w: 10, sign: 1 }, mom: { w: 15, sign: 1 }, fx: { w: 20, sign: 1 }, cpi: { w: 15, sign: 1 }, rates: { w: 15, sign: 1 } };
 /** Puntaje combinado (−1 a +1) de scores crudos { val, rev, … } con un modelo; `mr` = ¿el cociente revierte a la media? */
 export function combine(scores, factors = MODEL.factors, mr = null) {

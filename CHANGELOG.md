@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.29.0 — 2026-12-07 (Comparar países: modelo v3 con tasa real, dólar y EMBI)
+- **Factores nuevos probados en la prueba hacia atrás**: tasa real, régimen del dólar, riesgo soberano (EMBI) y términos de intercambio.
+  Los tres primeros funcionan en contra (los movimientos de 3 meses tienden a revertirse) en las dos mitades; términos de intercambio sin señal.
+- **Modelo v3** = v2 + tasa real 15 + dólar 15 + EMBI 15 (en contra): señales fuertes 55%/63% de acierto y +2,5%/+5,4% por señal a 26 semanas.
+  La tarjeta de la prueba compara v3, v2 y v1.
+- **Informativos**: crecimiento de ganancias implícito (MSCI) y eventos políticos de los próximos 6 meses (Agenda) en la conclusión.
+- Verificado: prueba con datos reales; `npm test` OK; `npm run build` OK.
+
 ## 0.28.0 — 2026-12-07 (Comparar: long/short de sectores de EE.UU.)
 - **Comparar → Sectores de EE.UU.**: cualquier par de los 11 SPDR (XLK, XLF, XLE…): cociente con velas y z de 3/5/10 años, prueba de reversión,
   conclusión, sensibilidad macro (tasa 10 años, pendiente, crédito, dólar, petróleo) con el aporte de cada una, fundamentos de State Street (P/E forward,

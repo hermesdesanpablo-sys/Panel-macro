@@ -6,14 +6,15 @@ const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 /** Apreciación de la moneda local contra el USD en 3 meses (%, + = se aprecia). USDXXX sube = se deprecia; EURUSD y DXY al revés. */
 const fxApprec3m = (p) => { const k = kpiByKey(p, 'fx'); const m3 = k?.trend?.m3; if (m3 == null) return null; return ['eu', 'us'].includes(p.id) ? m3 : -m3; };
 /**
- * Señales A vs B (cada una de −1 a +1; + favorece a A), con el modelo v2 de src/model.js (calibrado con la prueba hacia atrás):
+ * Señales A vs B (cada una de −1 a +1; + favorece a A), con el modelo de src/model.js (v3, calibrado con la prueba hacia atrás):
  * - Valuación relativa (30): z del P/E relativo A/B contra su historia (10 años si pasa el control de calidad; si no, 3). z −2 → +1.
  * - Reversión del precio relativo (30, solo si el cociente pasa la prueba de reversión a la media; si no, 0): z del cociente a 5 años.
  * - Momentum del cociente (20, en contra): el que más subió en 13 semanas tiende a rendir menos después.
  * - Tasas (20, en contra): el país que más bajó su tasa de política en 3 meses tiende a rendir menos.
- * - Moneda e inflación: solo informativos (sin poder predictivo estable en la prueba).
+ * - Tasa real, régimen del dólar y EMBI (15 cada uno, en contra), calculados en el servidor con el código de la prueba hacia atrás.
+ * - Moneda, inflación y términos de intercambio: solo informativos (sin poder predictivo estable en la prueba).
  */
-export function pairSignals(A, B, pair) {
+export function pairSignals(A, B, pair, extra = {}) {
   const k = (p, key) => kpiByKey(p, key)?.trend?.m3;
   const M = MODEL.factors;
   const f = [];
@@ -39,6 +40,21 @@ export function pairSignals(A, B, pair) {
   const ra = k(A, 'policy'), rb = k(B, 'policy');
   if (ra != null && rb != null) add('rates', 'Tendencia de la tasa de política (3 meses, en contra)', clamp((rb - ra) / 75),
     `${A.name} ${ra > 0 ? '+' : ''}${fmtNum(ra, 0)} pb · ${B.name} ${rb > 0 ? '+' : ''}${fmtNum(rb, 0)} pb: el que más baja tasas tiende a rendir menos`);
+  // Factores calculados en el servidor con el mismo código que la prueba hacia atrás (semana actual).
+  const ms = pair?.model?.s || {}, raw = pair?.model?.raw || {};
+  const pct = (v) => `${v > 0 ? '+' : ''}${fmtNum(v, 1)}`;
+  if (ms.real != null) add('real', 'Tasa real (política − inflación, en contra)', ms.real,
+    `${A.name} ${pct(raw.realA)} pp · ${B.name} ${pct(raw.realB)} pp: el de tasa real más alta tendió a rendir menos`);
+  if (ms.usd != null) add('usd', 'Régimen del dólar (3 meses, en contra)', ms.usd,
+    `DXY ${pct(raw.dxy)}% en 3 meses; ${raw.em > 0 ? `${A.name} es emergente` : `${B.name} es emergente`}: después de una suba del dólar, los emergentes tendieron a recuperarse`);
+  if (ms.embi != null) add('embi', 'Riesgo soberano: EMBI en 3 meses (en contra)', ms.embi,
+    `${A.name} ${pct(raw.embiA)} pb · ${B.name} ${pct(raw.embiB)} pb: el que más bajó su spread tendió a rendir menos después`);
+  if (ms.tot != null) add('tot', 'Términos de intercambio (3 meses, informativo)', ms.tot, `${A.name} ${pct(raw.totA)}% · ${B.name} ${pct(raw.totB)}% (commodities × exposición)`);
+  // Crecimiento de ganancias implícito (MSCI): P/E actual / P/E forward − 1. Solo hay dato de hoy (sin historia): informativo.
+  const g = (x) => (x?.pe > 0 && x?.peFwd > 0 ? (x.pe / x.peFwd - 1) * 100 : null);
+  const ga = g(extra.msciA), gb = g(extra.msciB);
+  if (ga != null && gb != null) f.push({ key: 'eps', label: 'Crecimiento de ganancias implícito (MSCI, informativo)', w: 0, score: clamp((ga - gb) / 15), info: true,
+    detail: `${A.name} ${pct(ga)}% · ${B.name} ${pct(gb)}% (P/E actual / P/E forward − 1); sin historia para probarlo` });
   const fa = fxApprec3m(A), fb = fxApprec3m(B);
   if (fa != null && fb != null) add('fx', 'Moneda contra el USD (3 meses, informativo)', clamp((fa - fb) / 5), `${A.name} ${fa > 0 ? '+' : ''}${fmtNum(fa, 1)}% · ${B.name} ${fb > 0 ? '+' : ''}${fmtNum(fb, 1)}%`);
   const ia = k(A, 'cpi'), ib = k(B, 'cpi');

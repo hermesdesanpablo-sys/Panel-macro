@@ -9,7 +9,8 @@ import { yahooSeries } from './yahoo.js';
 import { worldPe } from './worldpe.js';
 import { bis } from './bis.js';
 import { settle, clean } from './util.js';
-import { MODEL, MODEL_V1, combine } from '../../src/model.js';
+import { MODEL, MODEL_V1, MODEL_V2, combine } from '../../src/model.js';
+import { embi } from './sources/usd.js';
 
 export const BT_ETF = { ar: 'ARGT', br: 'EWZ', us: 'EUSA', eu: 'EZU', mx: 'EWW', ca: 'EWC', co: 'COLO', cl: 'ECH', pe: 'EPU', jp: 'EWJ', in: 'INDA' };
 // Moneda: ticker de Yahoo y signo para "apreciación de la moneda local" (USDXXX sube = se deprecia; EURUSD y DXY al revés).
@@ -25,7 +26,16 @@ export const FACTORS = [
   { key: 'fx', label: 'Moneda contra el USD (3 meses)', w: 20 },
   { key: 'cpi', label: 'Tendencia de la inflación (3 meses)', w: 15 },
   { key: 'rates', label: 'Tendencia de tasas (política, 3 meses)', w: 15 },
+  { key: 'real', label: 'Tasa real (política − inflación), A − B', w: 0 },
+  { key: 'embi', label: 'Riesgo soberano: cambio del EMBI en 3 meses', w: 0 },
+  { key: 'tot', label: 'Términos de intercambio (commodities × exposición, 3 meses)', w: 0 },
+  { key: 'usd', label: 'Régimen del dólar (DXY 3 meses × emergente vs desarrollado)', w: 0 },
 ];
+// Exposición aproximada a commodities (participación en exportaciones netas; negativo = importador neto). cu cobre, oil petróleo, soy soja, au oro.
+export const TOT_EXPOSURE = { cl: { cu: 0.5 }, pe: { cu: 0.3, au: 0.2 }, co: { oil: 0.35 }, br: { oil: 0.1, soy: 0.15 }, ar: { soy: 0.3 }, mx: { oil: 0.05 },
+  ca: { oil: 0.2 }, us: {}, eu: { oil: -0.1 }, jp: { oil: -0.15 }, in: { oil: -0.2 } };
+export const EMERGING = new Set(['ar', 'br', 'mx', 'co', 'cl', 'pe', 'in']);
+const CMD_TICKERS = { cu: 'HG=F', oil: 'CL=F', soy: 'ZS=F', au: 'GC=F' };
 export const clamp = (v) => Math.max(-1, Math.min(1, v));
 const DAY = 864e5;
 export const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
@@ -78,8 +88,8 @@ export function hedgeRatio(a, b, weeks = 104) {
 }
 
 /** Datos de los 11 países para la prueba (precios 10 años, monedas, IPC y tasa de política del BIS, P/E mensual de worldperatio). */
-export async function loadBacktestData() {
-  const ids = Object.keys(BT_ETF);
+export async function loadBacktestData(only = null) {
+  const ids = only || Object.keys(BT_ETF);
   const errors = [];
   const from = new Date(Date.now() - 11 * 365.25 * DAY);
   const d = await settle({
@@ -88,14 +98,23 @@ export async function loadBacktestData() {
     ...Object.fromEntries(ids.map((id) => [`pe ${id}`, () => worldPe(WPE[id]).then((w) => w.history)])),
     ...Object.fromEntries(ids.map((id) => [`cpi ${id}`, () => bis('WS_LONG_CPI', `M.${BT_BIS[id]}.771`, from)])),
     ...Object.fromEntries(ids.map((id) => [`pol ${id}`, () => bis('WS_CBPOL', `D.${BT_BIS[id]}`, from)])),
+    ...Object.fromEntries(Object.entries(CMD_TICKERS).map(([k, t]) => [`cmd ${k}`, () => yahooSeries(t, '10y', { adjusted: false })])),
+    'EMBI (BCRD)': () => (ids.some((id) => ['ar', 'br', 'mx', 'co', 'cl', 'pe'].includes(id)) ? embi() : Promise.resolve({ series: {} })),
   }, errors);
-  const C = Object.fromEntries(ids.map((id) => [id, { px: d[`px ${id}`] || [], fx: d[`fx ${id}`] || [], pe: d[`pe ${id}`] || [], cpi: d[`cpi ${id}`] || [], pol: d[`pol ${id}`] || [] }]));
+  const E = d['EMBI (BCRD)']?.series || {};
+  const cmd = Object.fromEntries(Object.keys(CMD_TICKERS).map((k) => [k, d[`cmd ${k}`] || []]));
+  const C = Object.fromEntries(ids.map((id) => [id, { px: d[`px ${id}`] || [], fx: d[`fx ${id}`] || [], pe: d[`pe ${id}`] || [], cpi: d[`cpi ${id}`] || [], pol: d[`pol ${id}`] || [], embi: E[id] || [] }]));
+  C._cmd = cmd;
+  C._dxy = d['fx us'] || [];
   return { C, errors };
 }
 
 /** Observaciones semanales (par, semana) con los scores de cada factor y el rendimiento futuro del cociente. Pura: testeable sin red. */
-export function buildObservations(C, { horizons = [13, 26], step = 1 } = {}) {
-  const ids = Object.keys(C).filter((id) => C[id].px.length > 300);
+export function buildObservations(C, { horizons = [13, 26], step = 1, latest = false } = {}) {
+  const ids = Object.keys(C).filter((id) => !id.startsWith('_') && C[id].px.length > 300);
+  const cmd = C._cmd || {}, dxy = C._dxy || [];
+  // Términos de intercambio: Σ exposición × variación (log) del commodity en 3 meses, en %.
+  const tot = (id, w) => { let s = 0; for (const [k, e] of Object.entries(TOT_EXPOSURE[id] || {})) { const x0 = asOf(cmd[k] || [], addDays(w, -91)), x1 = asOf(cmd[k] || [], w); if (!x0 || !x1) return null; s += e * Math.log(x1 / x0) * 100; } return s; };
   const W = Object.fromEntries(ids.map((id) => [id, weekly(C[id].px)]));
   const obs = [];
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
@@ -106,12 +125,12 @@ export function buildObservations(C, { horizons = [13, 26], step = 1 } = {}) {
     const peA = C[a].pe, peB = C[b].pe;
     const pbm = new Map(peB.map((p) => [p.d.slice(0, 7), p.v]));
     const peRel = clean(peA.filter((p) => pbm.get(p.d.slice(0, 7)) > 0 && p.v > 0).map((p) => ({ d: p.d, v: p.v / pbm.get(p.d.slice(0, 7)) })));
-    for (let t = 0; t < weeks.length; t += step) {
+    for (let t = latest ? weeks.length - 1 : 0; t < weeks.length; t += step) {
       const w = weeks[t];
       const o = { a, b, d: w, s: {} };
       // Rendimiento futuro (log) del cociente.
       for (const h of horizons) o[`f${h}`] = t + h < weeks.length ? Math.log(ratio[t + h] / ratio[t]) : null;
-      if (horizons.every((h) => o[`f${h}`] == null)) continue;
+      if (!latest && horizons.every((h) => o[`f${h}`] == null)) continue;
       // Reversión: z del cociente contra 5 años (260 semanas) que terminan en t.
       if (t >= 260) {
         const win = ratio.slice(t - 260, t + 1), m = mean(win), s = sd(win, m);
@@ -136,6 +155,22 @@ export function buildObservations(C, { horizons = [13, 26], step = 1 } = {}) {
       const dr = (id) => { const x1 = asOf(C[id].pol, w), x0 = asOf(C[id].pol, addDays(w, -91)); return x1 != null && x0 != null ? (x1 - x0) * 100 : null; };
       const ra = dr(a), rb = dr(b);
       if (ra != null && rb != null) o.s.rates = clamp((rb - ra) / 75);
+      // Tasa real (política − IPC a/a publicado), A − B: ±5 pp → ±1.
+      const rr = (id) => { const p = asOf(C[id].pol, w), c = asOf(C[id].cpi, addDays(w, -45)); return p != null && c != null ? p - c : null; };
+      const qa = rr(a), qb = rr(b);
+      if (qa != null && qb != null) o.s.real = clamp((qa - qb) / 5);
+      // Riesgo soberano: el spread que más se ensancha en 3 meses resta (±100 pb → ±1). Solo pares con EMBI de los dos.
+      const de = (id) => { const x1 = asOf(C[id].embi, w), x0 = asOf(C[id].embi, addDays(w, -91)); return x1 != null && x0 != null ? x1 - x0 : null; };
+      const ea = de(a), eb = de(b);
+      if (ea != null && eb != null && C[a].embi.length && C[b].embi.length) o.s.embi = clamp((eb - ea) / 100);
+      // Términos de intercambio A − B (±5% → ±1).
+      const ta = tot(a, w), tb = tot(b, w);
+      if (ta != null && tb != null && (ta !== 0 || tb !== 0)) o.s.tot = clamp((ta - tb) / 5);
+      // Régimen del dólar: DXY que sube resta a los emergentes frente a los desarrollados (±5% → ±1).
+      const em = (EMERGING.has(a) ? 1 : 0) - (EMERGING.has(b) ? 1 : 0);
+      const d0 = asOf(dxy, addDays(w, -91)), d1 = asOf(dxy, w);
+      if (em && d0 && d1) o.s.usd = clamp((-em * (d1 / d0 - 1) * 100) / 5);
+      if (latest) o.raw = { realA: qa, realB: qb, embiA: ea, embiB: eb, totA: ta, totB: tb, em, dxy: d0 && d1 ? (d1 / d0 - 1) * 100 : null };
       obs.push(o);
     }
   }
@@ -153,7 +188,7 @@ export function scoreStats(pairs) {
 }
 
 /** Prueba completa: métricas por factor (total, primera y segunda mitad) y desempeño del modelo actual (v2) contra el anterior (v1). */
-export function runBacktest(obs, { h = 26, factorList = FACTORS, models = { v2: MODEL.factors, v1: MODEL_V1 } } = {}) {
+export function runBacktest(obs, { h = 26, factorList = FACTORS, models = { v3: MODEL.factors, v2: MODEL_V2, v1: MODEL_V1 } } = {}) {
   const key = `f${h}`;
   const use = obs.filter((o) => o[key] != null);
   const dates = [...new Set(use.map((o) => o.d))].sort();
