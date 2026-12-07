@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.27.0 — 2026-12-07 (Comparar: prueba hacia atrás, modelo v2, cobertura y reversión a la media)
+- **Prueba hacia atrás** (`api/_lib/backtest.js`, endpoint `bt`, caché 24 h): 55 pares, semanal desde 2016, rendimiento del cociente a 13 y 26 semanas,
+  con la información disponible en cada fecha. Tarjeta nueva en Comparar con el resultado por factor y por modelo.
+- **El modelo anterior no anticipaba**: sus señales "long/short" acertaban 43–44% con −3% promedio a 26 semanas. Momentum, moneda y tasas iban al revés.
+- **Modelo v2** (`src/model.js`): P/E relativo 30; reversión del precio 30 solo si el cociente pasa la prueba de reversión a la media (ADF);
+  momentum 20 y tasas 20 en contra; moneda e inflación quedan como informativos. En la prueba: 53–56% de acierto y +1,9/+2,5% por señal fuerte.
+- **Cómo armar el par**: monto a vender del otro país por cada USD 100 (neutral a la beta y a la volatilidad) y correlación.
+- **worldperatio con datos anómalos**: el 7-dic publicó Brasil 0,26 y Perú 2,58. Filtro de picos aislados (conserva cambios de nivel reales), P/E diario
+  y z corregidos, y aviso en Comparar y Valuación.
+- Verificado: prueba hacia atrás con datos reales (55 pares, 28.050 observaciones); `npm test` OK; `npm run build` OK; capturas.
+
 ## 0.26.1 — 2026-12-04 (India: encuesta de hogares del RBI)
 - **Expectativas de inflación de los hogares (IESH)**, bimestral (~6.000 hogares en 19 ciudades): KPI de inflación esperada a 1 año
   (10,0% en la encuesta de septiembre), a 3 meses (9,9%) y percibida hoy (8,4%), con historia de 7 rondas, y un gráfico de las tres.

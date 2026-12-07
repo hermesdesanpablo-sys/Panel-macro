@@ -481,3 +481,8 @@ a.src:hover { color: var(--accent); }
 .zc-rich button { background: rgba(217,89,38,.16); }
 .zc-rich2 button { background: rgba(217,89,38,.36); color: var(--text-primary); font-weight: 650; }
 .zc-on button { outline: 2px solid var(--accent); }
+
+/* Comparar v2: factores informativos atenuados, caja de cobertura del par. */
+.sig-tbl tr.sig-info td, .tbl tr.sig-info td { color: var(--text-muted); }
+.hedge-box { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 13.5px; line-height: 1.5; }
+#cmp-backtest .tbl-wrap + .tbl-wrap { margin-top: 18px; }

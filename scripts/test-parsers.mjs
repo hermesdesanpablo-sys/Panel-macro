@@ -58,6 +58,16 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     fails += problems.length;
     continue;
   }
+  if (id === 'bt') {
+    const r = p.h26;
+    if (!r || r.pairs !== 55) problems.push(`prueba hacia atrás: ${r?.pairs} pares (esperados 55)`);
+    if (r && (r.factors.length !== 6 || r.factors.some((f) => f.all.n < 100))) problems.push('prueba hacia atrás: factores sin observaciones');
+    if (r && (!r.models.v2.all.n || !r.models.v1.all.n)) problems.push('prueba hacia atrás: faltan los modelos');
+    console.log(`${problems.length ? '✗' : '✓'} bt: ${r?.pairs} pares, ${r?.from}…${r?.to}, IC v2 ${r?.models.v2.all.ic?.toFixed(3)}`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
   if (id === 'pairs') {
     if (p.cells.length !== p.countries.length * (p.countries.length - 1)) problems.push(`matriz: ${p.cells.length} celdas`);
     if (p.cells.some((c) => c.zPrice == null)) problems.push('matriz: falta el z de precio');
@@ -338,7 +348,8 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const day = parsed[0].time.slice(0, 10);
   await myfxbookEvents([day]);
   const kept = await myfxbookEvents([day], { fetchRss: false });
-  assert.equal(kept.events.length, 5, 'Myfxbook: el día leído queda guardado');
+  // (El mock genera horas relativas a "ahora": si cambió el minuto entre lecturas puede haber el mismo evento con otra hora.)
+  assert.ok(parsed.filter((e) => e.time.slice(0, 10) === day).every((e) => kept.events.some((k) => k.title === e.title && k.country === e.country)), 'Myfxbook: el día leído queda guardado');
   const { highImpact } = await import('../api/_lib/sources/news.js');
   assert.ok(highImpact({ title: 'Fed cuts rates by 25 basis points', tags: ['cb'] }).includes('Tasa de interés'));
   assert.ok(highImpact({ title: 'Copom mantém a Selic em 15%', tags: ['cb'] }).length);
@@ -368,6 +379,17 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(t && t.columns[1] === 'AF 2026-27' && t.rows.find((r) => /IPC general/.test(r[0]))?.[1] === 5.1, 'India: tabla anual del SPF');
   assert.ok(p.path?.kind === 'survey' && p.path.path.length === 4 && p.path.path[0].label === '2026-12', 'India: trayectoria de la repo por trimestre');
   console.log('✓ India: encuesta SPF del RBI');
+}
+// worldperatio: filtro de picos aislados (dato anómalo publicado) sin borrar cambios de nivel reales.
+{
+  const { cleanWorldPe } = await import('../api/_lib/worldpe.js');
+  const mon = (vals) => vals.map((v, i) => ({ d: new Date(Date.UTC(2026, i - vals.length + 12, 1)).toISOString().slice(0, 10), v }));
+  const w = cleanWorldPe({ pe: 0.26, date: '2026-12-07', history: mon([20, 21, 20, 10, 10.5, 11, 10.8, 40, 11, 10.9, 10.8, 0.26]), stats: { y5: { avg: 12, sd: 2, z: -5.9, label: 'Cheap' } } });
+  assert.deepEqual(w.anomalies.map((a) => a.v), [40, 0.26, 0.26], 'picos aislados y el diario anómalo');
+  assert.ok(w.history.some((p) => p.v === 10), 'el cambio de nivel real (20 → 10) se conserva');
+  assert.ok(w.pe === 10.8 && Math.abs(w.stats.y5.z - (10.8 - 12) / 2) < 1e-9 && w.stats.y5.label === 'Fair', 'P/E diario y z recalculados');
+  assert.ok(/anómalo/.test(w.anomalyNote || ''), 'aviso para la UI');
+  console.log('✓ worldperatio: filtro de datos anómalos');
 }
 // Aviso de versión nueva: nombre del bundle en el index.html publicado.
 {
@@ -512,12 +534,31 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(st.z < -2 && st.pctile < 5, 'último cierre muy por debajo de la media');
   const { pairSignals } = await import('../src/signals.js');
   {
-    const K = (fx, cpi, y2) => ({ kpis: [{ key: 'fx', trend: { m3: fx } }, { key: 'cpi', trend: { m3: cpi } }, { key: 'y2', trend: { m3: y2 } }] });
-    const A = { id: 'br', name: 'Brasil', ...K(-4, -80, -60) }, B = { id: 'mx', name: 'México', ...K(3, 40, 30) };
-    const sig = pairSignals(A, B, { stats: { z: -1.8, pctile: 2, chg13: 6, aboveMa26: true } });
+    // Modelo v2: P/E barato, cociente bajo que revierte (ADF), cociente que cayó (momentum en contra) y tasa que subió más (tasas en contra) → favorece a A.
+    const K = (fx, cpi, pol) => ({ kpis: [{ key: 'fx', trend: { m3: fx } }, { key: 'cpi', trend: { m3: cpi } }, { key: 'policy', trend: { m3: pol } }] });
+    const A = { id: 'br', name: 'Brasil', ...K(-4, -80, 50) }, B = { id: 'mx', name: 'México', ...K(3, 40, -25) };
+    const P = (mr) => ({ win: { y5: { z: -1.8 } }, stats: { z: -1.8, pctile: 2, chg13: -6, aboveMa26: false }, meanReversion: { stationary: mr, halfLife: 20 },
+      pe: { last: 0.7, win: { y10: { ok: true, z: -1.5, mean: 0.8, pctile: 5, years: 10 } } } });
+    const sig = pairSignals(A, B, P(true));
     assert.equal(sig.verdict.kind, 'strong', `señal contundente (${sig.total})`); assert.equal(sig.verdict.fav.id, 'br');
-    const neu = pairSignals(A, B, { stats: { z: 1.5, pctile: 95, chg13: -8, aboveMa26: false } });
-    assert.ok(neu.verdict.kind !== 'strong', 'con valuación y momentum en contra no es contundente');
+    assert.equal(sig.factors.find((x) => x.key === 'rev').w, 30, 'reversión con peso si el cociente revierte');
+    assert.equal(pairSignals(A, B, P(false)).factors.find((x) => x.key === 'rev').w, 0, 'reversión sin peso si no pasa el ADF');
+    assert.ok(sig.factors.find((x) => x.key === 'mom').score > 0 && sig.factors.find((x) => x.key === 'mom').contrarian, 'momentum en contra: el que cayó favorece');
+    assert.ok(sig.factors.filter((x) => x.info).every((x) => ['fx', 'cpi'].includes(x.key)), 'moneda e inflación solo informativos');
+    const neu = pairSignals(A, B, { stats: { z: 1.5, pctile: 95, chg13: 8, aboveMa26: true } });
+    assert.ok(neu.verdict.kind !== 'strong', 'con pocas señales no es contundente');
+    const { hedgeRatio, meanReversion } = await import('../api/_lib/backtest.js');
+    const days = (f) => Array.from({ length: 800 }, (_, i) => ({ d: new Date(Date.UTC(2023, 0, 2) + i * 864e5).toISOString().slice(0, 10), v: f(i) }));
+    const hb = days((i) => 100 * Math.exp(0.01 * Math.sin(i / 3) + 0.0003 * i));
+    const ha = days((i) => 50 * Math.exp(2 * 0.01 * Math.sin(i / 3) + 0.0006 * i));
+    const h = hedgeRatio(ha, hb);
+    assert.ok(h && Math.abs(h.beta - 2) < 0.15 && h.corr > 0.95, `beta 2 (${h?.beta})`);
+    // AR(1) con φ = 0,8 y ruido pseudoaleatorio fijo (LCG): revierte a la media con vida media ln 0,5 / ln 0,8 ≈ 3 semanas.
+    let seed = 7, x = 0;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31) - 0.5;
+    const st = meanReversion(Array.from({ length: 261 }, () => Math.exp((x = 0.8 * x + 0.05 * rnd()))));
+    assert.ok(st.stationary && st.halfLife > 1 && st.halfLife < 8, `serie AR(1): revierte (vida media ${st.halfLife})`);
+    assert.ok(!meanReversion(Array.from({ length: 261 }, (_, i) => Math.exp(0.01 * i))).stationary, 'serie con tendencia: no revierte');
   }
   console.log('✓ Comparar: cociente, velas y señales');
 }

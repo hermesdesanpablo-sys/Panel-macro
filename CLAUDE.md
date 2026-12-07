@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -48,7 +48,9 @@ api/_lib/relval.js          Valuación relativa: z por ventana, calidad del P/E 
 api/_lib/rbispf.js          India (RBI): encuesta SPF (Annex 1–4), encuesta de hogares IESH (Table 3) y última resolución del MPC
 api/_lib/eme.js             Colombia: Encuesta mensual de expectativas de analistas (EME) del BanRep (planilla histórica de Suameca)
 api/_lib/a3.js              A3 Mercados: dólar UST$T (stream SSE de la portada); sin operaciones, A3500 del BCRA
-src/signals.js              Señales y conclusión de Comparar: P/E relativo 25, reversión del precio 10 (5 con tendencia), momentum 15, FX 20, inflación 15, tasas 15
+src/model.js                Modelo de Comparar v2 (pesos y signos calibrados con la prueba hacia atrás); lo usan signals.js y backtest.js
+src/signals.js              Señales y conclusión de Comparar (modelo v2): P/E relativo 30, reversión 30 solo si el cociente revierte (ADF), momentum 20 y tasas 20 en contra; moneda e inflación informativos
+api/_lib/backtest.js        Prueba hacia atrás del modelo (55 pares, semanal, 2016–hoy; ?c=bt, caché 24 h), ratio de cobertura y prueba de reversión a la media (ADF, vida media)
 api/_lib/fedprobs.js        Probabilidades de la Fed por reunión: futuros ZQ (método FedWatch, cálculo propio) y Polymarket (API Gamma)
 api/_lib/treasury.js        Licitaciones del Tesoro: cronograma tentativo (PDF) + TreasuryDirect (anunciadas y resultados)
 api/_lib/sources/rank.js    Ranking de emisores (8 de LatAm): 5 pilares ponderados, solo datos 2025+, vs spread EMBI
@@ -355,6 +357,21 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - No se cargan fechas estimadas: si un calendario no se puede leer (BCRP, INEI, BCCh), queda vacío y anotado como pendiente.
 - Político: `POLITICAL_EVENTS` (kind `pol`, `tentative` → "previsto") y `POLITICAL_UNDATED` (sin fecha). `country.js` los agrega
   a cada país fuera del tope de 20 eventos. Revisar cada trimestre (PASO 2027 en discusión; decreto de Francia antes del 7-feb-2027).
+
+### Notas de Comparar (modelo y prueba hacia atrás)
+- `backtest.js`: datos de los 11 países (ETF MSCI con dividendos 10 años y monedas de Yahoo; P/E mensual de worldperatio; IPC y tasa de política del
+  BIS). Cada semana se recalculan los factores con la información disponible en esa fecha (IPC con 45 días de rezago, ventanas que terminan en t) y se
+  comparan con el rendimiento del cociente a 13 y 26 semanas. Métricas: IC (correlación), acierto de signo, rendimiento medio de señales fuertes/sesgos.
+- Resultado (7-dic-2026, 26 semanas): el modelo v1 (todos los factores a favor) acertaba 43–44% con −3% promedio. Momentum, moneda y tasas
+  funcionaban al revés (IC negativo); el P/E relativo positivo; la reversión del precio solo en pares que pasan el ADF (IC +0,10 vs −0,02).
+  v2 (P/E 30, reversión 30 si ADF, momentum 20 y tasas 20 en contra): 53–56% de acierto, +1,9/+2,5% por señal fuerte en cada mitad.
+  Los signos se eligieron mirando toda la historia (los que coinciden en las dos mitades): evidencia moderada, no prueba fuera de muestra pura.
+  Sin Argentina los resultados son parecidos o mejores (v2 2ª mitad 58%, +3,6%).
+- Reversión a la media: ADF simple sobre el logaritmo del cociente semanal de 5 años (valor crítico −2,86) y vida media −ln2/ln(1+b).
+- Cobertura (`hedgeRatio`): beta y cociente de volatilidades con rendimientos semanales de 2 años.
+- worldperatio (`cleanWorldPe`): descarta picos aislados (×2 contra la mediana de 3 meses antes y 3 después; últimos meses ×2,5 contra los 6 previos) y
+  valores ≤ 0; si el P/E diario es anómalo usa el último mensual y recalcula el z de su tabla. El 7-dic-2026 publicó Brasil 0,26 y Perú 2,58.
+  No hay otra fuente gratuita con historia de P/E por país/sector: la propia se arma guardando fotos diarias (pendiente 6).
 
 ### Notas de Valuación (iShares)
 - P/E y P/B: `blackrock.com/varnish-api/.../api/v2/get-product-data?appType=PRODUCT_PAGE&appSubType=ISHARES&targetSite=us-ishares&locale=en_US&userType=individual&portfolioId=<id>&component=fundamentalsAndRisk`.

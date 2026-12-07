@@ -765,6 +765,7 @@ function PairAnalysis({ A, B }) {
                 z 3 años <b>{zTxt(pe.win.y3)}</b>{pe.win.y3 && !pe.win.y3.ok && <span className="warn-txt"> (baja calidad)</span>} · z 10 años <b>{zTxt(pe.win.y10)}</b>{pe.win.y10 && !pe.win.y10.ok && <span className="warn-txt"> (baja calidad)</span>}
                 {peW ? <> · la conclusión usa {peW.years} años</> : <b className="warn-txt"> · ninguna ventana pasa el control de calidad: no entra en la conclusión</b>}
               </div>
+              {pe.anomalyNotes?.length > 0 && <div className="ratio-z warn-txt">{pe.anomalyNotes.join('. ')}.</div>}
               <PeBandChart data={pe.series.filter((p) => p.d >= `${Number(pe.series.at(-1).d.slice(0, 4)) - (peW?.years || 10)}${pe.series.at(-1).d.slice(4)}`).map((p) => ({ d: p.d, pe: p.v }))}
                 stats={peW ? { avg: peW.mean, sd: peW.sd } : null} height={240} title="P/E relativo" decimals={2} />
               <div className="card-foot">
@@ -783,31 +784,107 @@ function PairAnalysis({ A, B }) {
         <h3>Conclusión: ¿{A.name} o {B.name}?</h3>
         <div className={`verdict-box v-${sig.verdict.kind}`}>
           <span className="verdict-text">{sig.verdict.fav && <Flag id={sig.verdict.fav.id} />}{sig.verdict.text}</span>
-          <span className="muted">Puntaje {sig.total > 0 ? '+' : ''}{fmtNum(sig.total * 100, 0)} de ±100 ({sig.total >= 0 ? `+ favorece a ${A.name}` : `− favorece a ${B.name}`}); {sig.agree} de {sig.factors.length} señales en el mismo sentido</span>
+          <span className="muted">Puntaje {sig.total > 0 ? '+' : ''}{fmtNum(sig.total * 100, 0)} de ±100 ({sig.total >= 0 ? `+ favorece a ${A.name}` : `− favorece a ${B.name}`}); {sig.agree} de {sig.factors.filter((x) => x.w > 0).length} señales con peso en el mismo sentido</span>
         </div>
         <div className="tbl-wrap"><table className="tbl sig-tbl">
           <thead><tr><th>Señal</th><th>Lectura</th><th>Favorece a</th><th>Peso</th></tr></thead>
           <tbody>
             {sig.factors.map((x) => (
-              <tr key={x.key}>
+              <tr key={x.key} className={x.w ? '' : 'sig-info'}>
                 <td className="name">{x.label}</td>
                 <td>{x.detail}</td>
                 <td><ScoreBadge score={x.score} A={A} B={B} /></td>
-                <td className="num">{x.w}%</td>
+                <td className="num">{x.w ? `${x.w}%` : 'informativo'}</td>
               </tr>
             ))}
           </tbody>
         </table></div>
+        {pair?.hedge && <HedgeBox A={A} B={B} hedge={pair.hedge} fav={sig.verdict.fav} />}
         <ul className="verdict-notes">
           {sig.earningsDriven && <li>El precio relativo está {sig.earningsDriven === 'a' ? `bajo para ${A.name}` : `alto para ${A.name}`}, pero el P/E relativo no: la caída del cociente se explica por las ganancias, no por un abaratamiento. No es una señal de valor.</li>}
-          {sig.conflict && <li>Valuación y momentum apuntan en sentidos opuestos. Una entrada por reversión a la media conviene esperarla a que el momentum gire.</li>}
-          {sig.trend?.trending && <li>El cociente de precios tiene una tendencia de 10 años marcada ({sig.trend.perYear > 0 ? '+' : ''}{fmtNum(sig.trend.perYear, 1)}% anual): su z puede quedar lejos de la media por años. Por eso la reversión del precio pesa la mitad.</li>}
-          {sig.verdict.kind === 'strong' && <li>Señal contundente: la mayoría de las señales coincide y el puntaje supera ±45. Un par long/short neutraliza el factor común (mercado emergente, dólar global) y deja la apuesta relativa.</li>}
-          {sig.verdict.kind !== 'strong' && <li>Para recomendar long/short hace falta un puntaje de al menos ±45 con casi todas las señales en el mismo sentido; hoy no se cumple.</li>}
-          <li>Regla propia y simple sobre datos públicos, para ordenar la lectura; no es una recomendación de inversión. No incluye riesgo político ni liquidez.</li>
+          {pair?.meanReversion && !pair.meanReversion.stationary && <li>El cociente de 5 años no pasa la prueba de reversión a la media (ADF): en la prueba hacia atrás, el z del precio solo anticipó rendimientos en los pares que sí la pasan. Por eso hoy la reversión no pesa.</li>}
+          {sig.verdict.kind === 'strong' && <li>Señal contundente: puntaje de al menos ±45 y casi todas las señales con peso en el mismo sentido. En la prueba hacia atrás, estas señales acertaron más de la mitad de las veces (ver abajo).</li>}
+          {sig.verdict.kind !== 'strong' && <li>Para recomendar long/short hace falta un puntaje de al menos ±45 con casi todas las señales con peso en el mismo sentido; hoy no se cumple.</li>}
+          <li>Modelo calibrado con datos públicos (ver la prueba hacia atrás); no es una recomendación de inversión. No incluye riesgo político ni liquidez.</li>
         </ul>
       </section>
     </>
+  );
+}
+
+/** Cómo armar el par: monto a vender del otro por cada USD 100 comprados del favorecido (beta y volatilidad, 2 años de datos semanales). */
+function HedgeBox({ A, B, hedge, fav }) {
+  const long = fav || A, short = long.id === A.id ? B : A;
+  const vL = long.id === A.id ? hedge.volA : hedge.volB, vS = long.id === A.id ? hedge.volB : hedge.volA;
+  const beta = hedge.corr * vL / vS;
+  return (
+    <div className="hedge-box">
+      <b>Cómo armar el par{fav ? '' : ' (si se hiciera)'}:</b> por cada USD 100 comprados de {long.name}, vender
+      {' '}<b>USD {fmtNum(beta * 100, 0)}</b> de {short.name} para neutralizar la beta, o <b>USD {fmtNum((vL / vS) * 100, 0)}</b> para igualar la volatilidad.
+      <span className="muted"> Volatilidad anual {long.name} {fmtNum(vL, 0)}% y {short.name} {fmtNum(vS, 0)}%; correlación {fmtNum(hedge.corr, 2)} ({hedge.weeks} semanas).
+      {hedge.corr < 0.5 && ' Con correlación baja la cobertura es imperfecta: el par conserva mucho riesgo propio.'}</span>
+    </div>
+  );
+}
+
+/** Prueba hacia atrás del modelo: cómo le fue a cada factor y al veredicto, con el modelo actual (v2) y el anterior (v1). */
+function BacktestCard() {
+  const [bt, setBt] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.bt) : fetch('/api/country?c=bt').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then(setBt).catch((e) => setErr(e.message));
+  }, []);
+  const r = bt?.h26;
+  const pct = (x, d = 0) => (x == null ? '—' : `${fmtNum(x * 100, d)}%`);
+  const ret = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 1)}%`);
+  const ic = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 2)}`);
+  return (
+    <section className="card" id="cmp-backtest">
+      <h3>Prueba hacia atrás del modelo (55 pares, rendimiento del cociente a 26 semanas)</h3>
+      {err ? <div className="empty">No se pudo calcular: {err}</div> : !r ? <div className="empty">Calculando 10 años de señales…</div> : (
+        <>
+          <div className="tbl-wrap"><table className="tbl">
+            <thead><tr><th>Modelo</th><th>Período</th><th className="num">Señales "long/short"</th><th className="num">Acierto</th><th className="num">Rend. medio a favor</th><th className="num">Sesgos: acierto</th><th className="num">Rend. medio</th></tr></thead>
+            <tbody>
+              {[['v2', 'Actual (v2)'], ['v1', 'Anterior (v1)']].flatMap(([k, l]) => [['is', `${r.from.slice(0, 4)}–${r.split.slice(0, 4)}`], ['oos', `${r.split.slice(0, 4)}–${r.to.slice(0, 4)}`]].map(([p, per]) => {
+                const m = r.models[k][p];
+                return (
+                  <tr key={k + p} className={k === 'v1' ? 'sig-info' : ''}>
+                    <td className="name">{l}</td><td>{per}</td><td className="num">{fmtNum(m.strong?.n, 0)}</td><td className="num"><b>{pct(m.strong?.hit)}</b></td>
+                    <td className="num"><b>{ret(m.strong?.avg)}</b></td><td className="num">{pct(m.tilt?.hit)}</td><td className="num">{ret(m.tilt?.avg)}</td>
+                  </tr>
+                );
+              }))}
+            </tbody>
+          </table></div>
+          <div className="tbl-wrap"><table className="tbl">
+            <thead><tr><th>Factor</th><th className="num">Correlación con el rendimiento futuro (IC)</th><th className="num">1ª mitad</th><th className="num">2ª mitad</th><th className="num">Acierto</th><th>En el modelo</th></tr></thead>
+            <tbody>
+              {r.factors.map((f) => (
+                <tr key={f.key}>
+                  <td className="name">{f.label}</td><td className="num"><b>{ic(f.all.ic)}</b></td><td className="num">{ic(f.is.ic)}</td><td className="num">{ic(f.oos.ic)}</td><td className="num">{pct(f.all.hit)}</td>
+                  <td>{f.model?.w ? `${f.model.w}%${f.model.sign < 0 ? ', en contra' : ''}${f.key === 'rev' ? ', solo si revierte' : ''}` : 'informativo'}</td>
+                </tr>
+              ))}
+              <tr><td className="name">Reversión, solo pares que pasan la prueba ADF</td><td className="num"><b>{ic(r.meanReversion.stationary.ic)}</b></td><td colSpan={2} className="muted">vs {ic(r.meanReversion.nonStationary.ic)} en los que no</td><td className="num">{pct(r.meanReversion.stationary.hit)}</td><td>filtro del factor de reversión</td></tr>
+            </tbody>
+          </table></div>
+          <div className="card-foot">
+            <span>
+              Cada semana desde {r.from} se recalculan las señales con la información disponible en ese momento (IPC con 45 días de rezago, P/E mensual,
+              ventanas que terminan en esa fecha) y se comparan con el rendimiento del cociente de los ETF en las 26 semanas siguientes. IC = correlación entre
+              la señal y ese rendimiento (0 = nada; con datos de mercado, 0,05–0,10 ya es útil). Acierto = la señal acertó el sentido. Las tasas son la de política
+              (en vivo, igual). <b>Cuidado:</b> los signos del modelo v2 se eligieron mirando toda la historia (se quedaron los factores que apuntan igual en las
+              dos mitades); las ventanas se superponen y los pares están correlacionados, así que la evidencia es moderada. Momentum y tasas funcionan "en
+              contra": el país que más subió o más bajó tasas tendió a rendir menos después. Moneda e inflación no mostraron poder estable.
+            </span>
+            <Source source="Cálculo propio: Yahoo, worldperatio y BIS" url="https://data.bis.org/" />
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -953,6 +1030,7 @@ export function ComparePanel({ countries, a, b, setA, setB }) {
       </section>
 
       <PairAnalysis A={A} B={B} />
+      <BacktestCard />
       <PairsMatrix countries={countries} a={a} b={b} onPick={(x, y) => { setA(x); setB(y); document.getElementById('cmp-ratio')?.scrollIntoView({ behavior: 'smooth' }); }} />
 
       <div className="grid">
@@ -1552,7 +1630,7 @@ function PeHistory({ rows, label, refLabel, defaultSel }) {
                 <tr key={r.cid} className={issue ? 'row-poor' : undefined} title={issue ? `Baja calidad: ${issue}` : undefined}>
                   <td><span className="cell-flag">{r.flag}{r.label}</span></td>
                   <td><a href={r.wpe.url} target="_blank" rel="noreferrer" title={r.wpe.note || undefined}>{r.wpe.etf}{r.wpe.note ? ' †' : ''}</a></td>
-                  <td className="num"><b>{num(r.wpe.pe)}</b></td>
+                  <td className="num" title={r.wpe.anomalyNote || undefined}><b>{num(r.wpe.pe)}</b>{r.wpe.anomalyNote && <span className="warn-txt"> *</span>}</td>
                   <td className="num">{num(S?.avg)}</td>
                   <td className="num">{num(S?.sd, 2)}</td>
                   <td className="num">{S ? `${fmtNum(S.avg - S.sd, 1)} – ${fmtNum(S.avg + S.sd, 1)}` : '—'}</td>
@@ -1596,6 +1674,7 @@ function PeHistory({ rows, label, refLabel, defaultSel }) {
               Últimos {chartLabel}: P/E mensual (línea) y su promedio (μ, punteada); banda oscura ±1 desvío, banda clara ±2 desvíos.
               {st ? ` ${peRow.label}: μ = ${fmtNum(st.avg, 1)}, desvío = ${fmtNum(st.sd, 2)}; hoy ${fmtNum(peRow.wpe.pe, 1)} (${sign(st.z, 2)} σ).` : ''}
               {peRow.wpe.note ? ` ${peRow.wpe.note}.` : ''}
+              {peRow.wpe.anomalyNote ? <b className="warn-txt">{` ${peRow.wpe.anomalyNote}.`}</b> : ''}
               {qualityIssue(peRow.wpe.quality?.[chartWin]) ? <b className="warn-txt">{` Baja calidad en esta ventana: ${qualityIssue(peRow.wpe.quality[chartWin])}.`}</b> : ''}
             </span>
             <Source source={`worldperatio (${peRow.wpe.etf})`} url={peRow.wpe.url} />

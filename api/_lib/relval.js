@@ -45,7 +45,8 @@ export function relativePe(Wa, Wb) {
     const st = zStats(series, y);
     win[`y${y}`] = st && { ...st, ok: qa.ok && qb.ok, quality: { a: qa, b: qb } };
   }
-  return { series, last: series.at(-1)?.v ?? null, peA: Wa.pe, peB: Wb.pe, etfA: Wa.etf, etfB: Wb.etf, date: Wa.date, win };
+  const notes = [Wa.anomalyNote && `${Wa.etf}: ${Wa.anomalyNote}`, Wb.anomalyNote && `${Wb.etf}: ${Wb.anomalyNote}`].filter(Boolean);
+  return { series, last: series.at(-1)?.v ?? null, peA: Wa.pe, peB: Wb.pe, etfA: Wa.etf, etfB: Wb.etf, date: Wa.date, win, anomalyNotes: notes };
 }
 
 /** Tendencia del cociente: regresión del logaritmo contra el tiempo (10 años). Con R² alto, la reversión a la media es dudosa. */

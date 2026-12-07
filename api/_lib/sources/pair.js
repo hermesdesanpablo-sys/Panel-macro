@@ -8,6 +8,7 @@ import { worldPe } from '../worldpe.js';
 import { COUNTRIES as VAL_COUNTRIES } from './val.js';
 import { zStats, relativePe, trendOf } from '../relval.js';
 import { settle } from '../util.js';
+import { hedgeRatio, meanReversion } from '../backtest.js';
 
 const WPE_SLUG = Object.fromEntries(VAL_COUNTRIES.filter((c) => c.wpe).map((c) => [c.cid, c.wpe]));
 
@@ -80,6 +81,9 @@ export default async function pair(params = {}) {
     id: 'pair', a, b, tickers: { a: MSCI_ETF[a], b: MSCI_ETF[b] },
     candles: candles.map(({ d: w, o, h, l, c }) => ({ d: w, o, h, l, c })), ...priceRatioBlock(candles),
     pe: wa && wb ? relativePe(wa, wb) : null,
+    // Cobertura con rendimientos semanales de 2 años; reversión a la media del cociente semanal de 5 años (ADF y vida media).
+    hedge: hedgeRatio(sa, sb, 104),
+    meanReversion: meanReversion(candles.slice(-261).map((c) => c.c)),
     from: ratio[0]?.d, to: ratio.at(-1)?.d,
     source: 'Yahoo Finance (precios ajustados por dividendos) y worldperatio (P/E); cálculo propio', errors,
   };
