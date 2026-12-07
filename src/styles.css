@@ -489,3 +489,11 @@ a.src:hover { color: var(--accent); }
 .cmp-mode { margin: 0 0 14px; }
 .cmp-sector { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 14px; min-width: 220px; }
 .verdict .tbl-wrap + .tbl-wrap { margin-top: 18px; }
+
+/* Tarjeta plegable (prueba hacia atrás): el resumen queda a la vista. */
+details.collapsible > summary { cursor: pointer; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+details.collapsible > summary::-webkit-details-marker { display: none; }
+details.collapsible > summary h3::before { content: '▸ '; color: var(--text-muted); }
+details.collapsible[open] > summary h3::before { content: '▾ '; }
+details.collapsible[open] > summary { margin-bottom: 12px; }
+.seg-wrap { flex-wrap: wrap; margin-bottom: 10px; }

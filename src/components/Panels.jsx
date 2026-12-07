@@ -39,16 +39,7 @@ export function Kpi({ k }) {
         {!empty && k.unit ? <span className="kpi-unit">{k.unit}</span> : null}
       </div>
       {k.spark?.length > 2 && <div className="kpi-spark"><Spark data={k.spark} height={40} /></div>}
-      {k.trend && (
-        <div className="kpi-chgs">
-          {[['m1', '1 mes'], ['m3', '3 meses'], ['m12', '12 meses']].map(([h, l]) => (
-            <div className="kpi-chg" key={h}>
-              <span className="kpi-chg-h">{l}</span>
-              <Chg v={k.trend[h]} unit={k.trendUnit} />
-            </div>
-          ))}
-        </div>
-      )}
+      {/* Las variaciones a 1/3/6/12 meses están en la tabla "Dinámica", justo debajo: no se repiten en cada tarjeta. */}
       <div className="kpi-foot">
         {k.date && <span>Dato al {fmtDate(k.date)}</span>}
         {k.note && <span className="kpi-note">{k.note}</span>}
@@ -608,6 +599,34 @@ function Watchlist({ markets }) {
   );
 }
 
+/** Rendimiento por activo (año y 12 meses) en una sola tarjeta con selector de grupo: el día ya está en el panel "Hoy". */
+function PerfByGroup({ markets, groups }) {
+  const [g, setG0] = useState(() => { try { const v = localStorage.getItem('world.perfGroup'); return groups.includes(v) ? v : groups[0]; } catch { return groups[0]; } });
+  const setG = (v) => { setG0(v); try { localStorage.setItem('world.perfGroup', v); } catch { /* */ } };
+  const cur = groups.includes(g) ? g : groups[0];
+  return (
+    <section className="card" id="mk-perf">
+      <h3>Rendimiento por activo (en el año y 12 meses)</h3>
+      <div className="seg seg-wrap" role="group" aria-label="Grupo">
+        {groups.map((x) => <button key={x} className={cur === x ? 'on' : ''} aria-pressed={cur === x} onClick={() => setG(x)}>{x}</button>)}
+      </div>
+      <div className="tbl-wrap"><table className="tbl mk-tbl">
+        <thead><tr><th>Activo</th><th>Último</th><th>Año</th><th>12 meses</th><th className="spark-col">12 meses</th></tr></thead>
+        <tbody>
+          {markets.filter((m) => m.group === cur).map((m) => (
+            <tr key={m.ticker}>
+              <td className="name"><a href={m.quoteUrl || yahoo(m.ticker)} title={m.quoteSource} target="_blank" rel="noreferrer" className="cell-flag"><AssetIcon m={m} size={18} />{m.label}{m.quoteLabel && <span className="w-src">{m.quoteLabel}</span>}</a></td>
+              <td className="num"><b>{m.perf ? `${fmtNum(m.perf.last, decFor(m))}${m.unit === '%' ? '%' : ''}` : '—'}</b></td>
+              {['ytd', 'y1'].map((f) => <td key={f} className="num"><PctChg v={m.perf?.[f]} unit={m.perf?.chgUnit} /></td>)}
+              <td className="spark-col"><Spark data={m.spark} height={30} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table></div>
+    </section>
+  );
+}
+
 export function WorldPanel({ world, countries }) {
   const markets = world?.markets || [];
   const by = (t) => markets.find((m) => m.ticker === t);
@@ -638,27 +657,7 @@ export function WorldPanel({ world, countries }) {
           ))}
           <TrendsTable countries={countries} />
           <CountryCompareTable countries={countries} />
-          <h2 className="section">Desempeño por grupo</h2>
-          <div className="grid">
-            {perfGroups.map((g) => (
-              <section className="card" key={g} id={`mk-${g}`}>
-                <h3>{g}</h3>
-                <div className="tbl-wrap"><table className="tbl mk-tbl">
-                  <thead><tr><th>Activo</th><th>Último</th><th>Año</th><th>12 meses</th><th className="spark-col">12 meses</th></tr></thead>
-                  <tbody>
-                    {markets.filter((m) => m.group === g).map((m) => (
-                      <tr key={m.ticker}>
-                        <td className="name"><a href={m.quoteUrl || yahoo(m.ticker)} title={m.quoteSource} target="_blank" rel="noreferrer" className="cell-flag"><AssetIcon m={m} size={18} />{m.label}{m.quoteLabel && <span className="w-src">{m.quoteLabel}</span>}</a></td>
-                        <td className="num"><b>{m.perf ? `${fmtNum(m.perf.last, decFor(m))}${m.unit === '%' ? '%' : ''}` : '—'}</b></td>
-                        {['ytd', 'y1'].map((f) => <td key={f} className="num"><PctChg v={m.perf?.[f]} unit={m.perf?.chgUnit} /></td>)}
-                        <td className="spark-col"><Spark data={m.spark} height={30} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table></div>
-              </section>
-            ))}
-          </div>
+          <PerfByGroup markets={markets} groups={perfGroups} />
         </div>
         <Watchlist markets={markets} />
       </div>
@@ -853,8 +852,10 @@ function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v3', 'Act
   const ret = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 1)}%`);
   const ic = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 2)}`);
   return (
-    <section className="card" id="cmp-backtest">
-      <h3>Prueba hacia atrás del modelo (55 pares de {unit}, rendimiento del cociente a 26 semanas)</h3>
+    <details className="card collapsible" id="cmp-backtest">
+      <summary><h3>Prueba hacia atrás del modelo (55 pares de {unit}, rendimiento del cociente a 26 semanas)</h3>
+        {r && <span className="muted">señales fuertes: {pct(r.models[models[0][0]].oos.strong?.hit)} de acierto, {ret(r.models[models[0][0]].oos.strong?.avg)} en promedio ({r.split.slice(0, 4)}–{r.to.slice(0, 4)}) · clic para ver el detalle</span>}
+      </summary>
       {err ? <div className="empty">No se pudo calcular: {err}</div> : !r ? <div className="empty">Calculando 10 años de señales…</div> : (
         <>
           <div className="tbl-wrap"><table className="tbl">
@@ -896,7 +897,7 @@ function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v3', 'Act
           </div>
         </>
       )}
-    </section>
+    </details>
   );
 }
 
@@ -1093,16 +1094,12 @@ function CountryCompare({ countries, a, b, setA, setB }) {
     { id: 'policy', title: 'Tasa de política', unit: '%', step: true },
     { id: 'cpi', title: 'Inflación a/a', unit: '%' },
     { id: 'y2', title: 'Bono ~2 años', unit: '%' },
-    { id: 'y10', title: 'Bono 10 años', unit: '%' },
   ].map((c) => ({ ...c, lines: lines.map((l) => ({ ...l, step: c.step })), data: joinAB(kA(c.id)?.spark, kB(c.id)?.spark) }));
   charts.push({
     id: 'fx', title: 'Moneda local vs USD (base 100; sube = se aprecia)', unit: '', lines,
     data: joinAB(base100(kA('fx')?.spark, fxInvert(A)), base100(kB('fx')?.spark, fxInvert(B))),
   });
-  charts.push({
-    id: 'msci', title: 'MSCI país en USD, con dividendos (base 100)', unit: '', lines,
-    data: joinAB(base100(A.equity?.msci?.series), base100(B.equity?.msci?.series)),
-  });
+
   const nextCb = (p) => p.calendar?.find((e) => e.kind === 'cb');
   return (
     <div className="panel">
@@ -1323,7 +1320,7 @@ export function UsdPanel({ data }) {
 
       <section className="card" id="usd-rank">
         <div className="card-head">
-          <h3>Ranking de emisores</h3>
+          <h3>Rendimiento y spread de los bonos en USD, por emisor</h3>
           <div className="seg" role="group" aria-label="Ordenar por">
             {Object.entries(SORTS).map(([k, l]) => <button key={k} className={sortKey === k ? 'on' : ''} onClick={() => setSortKey(k)}>{l}</button>)}
           </div>
@@ -2110,8 +2107,8 @@ export function RankPanel({ data, state }) {
         </div>
       </section>
 
-      <section className="card" id="rank-detail">
-        <h3>Indicadores de cada pilar</h3>
+      <details className="card collapsible" id="rank-detail">
+        <summary><h3>Indicadores de cada pilar</h3><span className="muted">el dato de cada país detrás del ranking · clic para ver</span></summary>
         <div className="tbl-wrap">
           <table className="tbl">
             <thead>
@@ -2156,7 +2153,7 @@ export function RankPanel({ data, state }) {
             <Source source="WGI" url={data.sources?.wgi} /> · <Source source="BoC-BoE" url={data.sources?.boc} />
           </span>
         </div>
-      </section>
+      </details>
     </>
   );
 }

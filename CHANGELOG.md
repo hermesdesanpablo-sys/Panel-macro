@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.0 — 2026-12-07 (Solapas más livianas)
+- **Mundo**: las 9 tablas de rendimiento pasan a una sola tarjeta con selector de grupo (alto de la página 7.678 → 4.147 px).
+- **Países**: se sacan los chips de variación de las tarjetas KPI (repetían la tabla de Dinámica).
+- **Comparar**: fuera los gráficos de tasa a 10 años y MSCI base 100 (los cubren el cociente y la tabla de factores); la prueba hacia atrás queda
+  plegada con una línea de resumen.
+- **Crédito USD**: "Indicadores de cada pilar" plegable; el ranking de bonos pasa a llamarse "Rendimiento y spread de los bonos en USD, por emisor".
+- Verificado: `npm test` OK; `npm run build` OK; capturas en modo ejemplo sin errores.
+
 ## 0.30.0 — 2026-12-07 (Fotos diarias e índice de sorpresas económicas)
 - **Fotos diarias** (`scripts/snapshot.mjs` + `.github/workflows/snapshot.yml`, 12:40 y 23:40 UTC): guardan en la rama `data` del repo los eventos del
   calendario con dato real y consenso, y el P/E de cada ETF (iShares, State Street, MSCI, worldperatio). Así se arma historia propia, incluida la del P/E,
