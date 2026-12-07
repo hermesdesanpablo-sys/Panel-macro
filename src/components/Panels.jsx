@@ -2396,3 +2396,49 @@ export function EconCalendar({ data }) {
     </section>
   );
 }
+
+/** Índice de sorpresas económicas por moneda: actividad (dato mejor o peor que el consenso) e inflación (por encima o por debajo). */
+const CCY_FLAG_ID = { USD: 'us', EUR: 'eu', GBP: 'gb', JPY: 'jp', CAD: 'ca', CNY: 'cn', BRL: 'br', MXN: 'mx', CLP: 'cl', COP: 'co', ARS: 'ar', PEN: 'pe', INR: 'in' };
+export function SurprisePanel() {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.surprise) : fetch('/api/country?c=surprise').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then(setData).catch((e) => setErr(e.message));
+  }, []);
+  const val = (v) => (v == null ? <span className="muted">—</span> : <b className={pn(v)}>{v > 0 ? '▲ +' : v < 0 ? '▼ ' : ''}{fmtNum(v, 0)}</b>);
+  return (
+    <section className="card" id="surprise">
+      <h3>Índice de sorpresas económicas (últimos 90 días)</h3>
+      {err ? <div className="empty">No se pudo calcular: {err}</div> : !data ? <div className="empty">Cargando…</div> : !data.currencies.length ? <div className="empty">Todavía no hay datos guardados</div> : (
+        <div className="tbl-wrap"><table className="tbl">
+          <thead><tr><th>Moneda</th><th className="num">Actividad</th><th>Evolución</th><th className="num">Inflación</th><th className="num">Datos</th><th>Sorpresas más grandes</th></tr></thead>
+          <tbody>
+            {data.currencies.map((c) => (
+              <tr key={c.ccy}>
+                <td className="name"><span className="cell-flag">{CCY_FLAG_ID[c.ccy] && <Flag id={CCY_FLAG_ID[c.ccy]} />}{c.ccy}</span></td>
+                <td className="num">{val(c.last)}</td>
+                <td style={{ width: 120 }}>{c.series?.length > 2 && <Spark data={c.series.slice(-90)} height={28} />}</td>
+                <td className="num">{val(c.inflation?.last)}</td>
+                <td className="num">{c.n + (c.inflation?.n || 0)}</td>
+                <td className="muted">{[...(c.top || []), ...(c.inflation?.top || [])].sort((x, y) => Math.abs(y.s) - Math.abs(x.s)).slice(0, 2)
+                  .map((t) => `${t.title}: ${t.actual} vs ${t.consensus}`).join(' · ')}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+      <div className="card-foot">
+        <span>
+          Cuánto vienen saliendo los datos contra el consenso. <b>Actividad</b>: positivo = mejor que lo esperado (en desempleo y pedidos de subsidio, menos es mejor).
+          <b> Inflación</b>: positivo = por encima del consenso (presión para subir tasas). Cada sorpresa se mide en desvíos de las sorpresas previas del mismo
+          indicador (o con una escala por unidad mientras no hay historia), se pondera por impacto y pierde la mitad de su peso cada 30 días; ±100 ≈ sorpresas de
+          3 desvíos. Sin licitaciones, tasas de mercado ni reservas. La historia propia empieza el {data?.since ? fmtDate(data.since) : '30-nov-2026'} (los datos se
+          guardan a diario en el repo): el índice se vuelve más estable con las semanas.
+        </span>
+        <Source source="Cálculo propio con datos de Myfxbook" url="https://www.myfxbook.com/forex-economic-calendar" />
+      </div>
+    </section>
+  );
+}

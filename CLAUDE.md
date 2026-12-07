@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -40,6 +40,8 @@ api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): rea
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
+api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
+scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
 api/_lib/store.js           Guardado chico entre pedidos: Runtime Cache de Vercel (@vercel/functions); Map en memoria fuera de Vercel
 api/_lib/officialActuals.js Dato oficial fuera de EE.UU. para el calendario: StatCan (CA), ONS (UK), BCE y Eurostat (EZ), BoJ (JP)
 api/_lib/latamCal.js        Inflación de AR, BR, CL, CO y MX para el calendario (fecha oficial + encuesta del banco central + dato oficial)
@@ -342,6 +344,14 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   es caché con desalojo, no base de datos; si se pierde, ese día queda sin el dato de Myfxbook.
 - Descartados para el calendario: TradingView (403), Trading Economics (la cuenta guest se discontinuó, 410), Forex Factory semana siguiente (404).
 
+### Notas de fotos diarias e índice de sorpresas
+- Rama `data` (la crea la acción; Vercel no la despliega: `vercel.json` → `git.deploymentEnabled.data = false`). Archivos: `calendar/AAAA-MM.json`
+  (eventos de Myfxbook con dato o consenso) y `pe/AAAA.json` (fecha → ETF → pe de iShares, peFwd de State Street, msciPe/msciPeFwd, wpe).
+  El panel los lee de `raw.githubusercontent.com/hermesdesanpablo-sys/Panel-macro/data/...` (repo público).
+- Índice de sorpresas (`surprise.js`): sorpresa = (dato − consenso) / desvío de las sorpresas previas del mismo indicador (≥ 6) o escala por unidad;
+  recorte ±3; desempleo y pedidos de subsidio invertidos; sin licitaciones, tasas, reservas ni discursos. Inflación y precios en un índice aparte.
+  Índice = promedio ponderado por impacto con vida media de 30 días sobre 90 días, × 33. Historia propia desde el 30-nov-2026.
+
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,
   movimiento extremo de mercado, escalada geopolítica, renuncia, "breaking", o la misma noticia en ≥3 medios. Se resalta en la UI con etiqueta
@@ -429,8 +439,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 4. Colombia: TES de mercado intradiario (hoy: curva cero cupón diaria del BanRep, con ~1 semana de atraso).
    Argentina: Merval sin historia en Yahoo/Stooq (solo ARGT en Mundo).
 5. Valuación: flujos de ARGT/COLO (Global X responde 429); historia del P/E forward (solo LSEG/Datastream).
-6. Persistir snapshots diarios (p.ej. Vercel KV / Postgres + cron) para tener historia propia de variables
-   que la fuente no guarda (strip de futuros completo, forwards por plazo, encuestas).
+6. Fotos diarias: ✔ calendario (dato y consenso) y P/E por ETF en la rama `data` (acción programada de GitHub, 12:40 y 23:40 UTC).
+   Falta sumar: strip de futuros completo, forwards por plazo, encuestas. Cuando haya ~1 año de P/E propio, usarlo en lugar de worldperatio.
 7. Si se conecta LSEG: adaptador `lseg` para DI futuro, OIS (USD/EURCAD), swaps TIIE/IBR y TES/Mbono.
 
 ## Convenciones

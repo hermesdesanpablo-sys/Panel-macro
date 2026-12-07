@@ -69,6 +69,13 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     fails += problems.length;
     continue;
   }
+  if (id === 'surprise') {
+    if (!Array.isArray(p.currencies)) problems.push('sorpresas: sin lista de monedas');
+    console.log(`${problems.length ? '✗' : '✓'} surprise: ${p.currencies?.length} monedas`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
   if (id === 'sbt') {
     const r = p.h26;
     if (!r || r.pairs !== 55 || r.factors.length !== 5 || !r.models.s1?.all.n) problems.push(`sectores: prueba hacia atrás incompleta (${r?.pairs} pares)`);
@@ -427,6 +434,24 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(sig.verdict.kind === 'strong' && sig.verdict.fav.id === 'XLK', `sectores: long/short con reversión y momentum de 12 meses (${sig.total})`);
   assert.equal(sig.factors.find((x) => x.key === 'mom').w, 0, 'sectores: momentum de 13 semanas informativo');
   console.log('✓ sectores: OLS y señales');
+}
+// Índice de sorpresas: escala, signo (desempleo invertido), exclusiones y separación actividad / inflación.
+{
+  const { scoreSurprises, surpriseIndex } = await import('../api/_lib/surprise.js');
+  const ev = [
+    { ccy: 'USD', country: 'United States', title: 'Retail Sales MoM', time: '2026-12-01T13:30:00.000Z', impact: 'high', actual: '0.6%', consensus: '0.2%' },
+    { ccy: 'USD', country: 'United States', title: 'Unemployment Rate', time: '2026-12-04T13:30:00.000Z', impact: 'high', actual: '4.3%', consensus: '4.1%' },
+    { ccy: 'USD', country: 'United States', title: '3-Month Bill Auction', time: '2026-12-01T16:30:00.000Z', impact: 'low', actual: '4.2%', consensus: '4.1%' },
+    { ccy: 'USD', country: 'United States', title: 'CPI YoY', time: '2026-12-02T13:30:00.000Z', impact: 'high', actual: '3.1%', consensus: '2.9%' },
+  ];
+  const sc = scoreSurprises(ev);
+  assert.equal(sc.length, 3, 'sin licitaciones');
+  assert.ok(Math.abs(sc.find((x) => /Retail/.test(x.title)).s - 2) < 1e-9, 'ventas +0,4 pp / 0,2 = +2');
+  assert.ok(Math.abs(sc.find((x) => /Unemployment/.test(x.title)).s + 1) < 1e-9, 'desempleo por encima = sorpresa negativa');
+  assert.equal(sc.find((x) => /CPI/.test(x.title)).kind, 'inf', 'IPC en el índice de inflación');
+  const act = surpriseIndex(sc, '2026-12-05', 'act').USD;
+  assert.ok(act.n === 2 && act.last > 0 && act.last < 33 * 2, `índice de actividad (${act.last})`);
+  console.log('✓ índice de sorpresas');
 }
 // Aviso de versión nueva: nombre del bundle en el index.html publicado.
 {

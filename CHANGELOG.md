@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.30.0 — 2026-12-07 (Fotos diarias e índice de sorpresas económicas)
+- **Fotos diarias** (`scripts/snapshot.mjs` + `.github/workflows/snapshot.yml`, 12:40 y 23:40 UTC): guardan en la rama `data` del repo los eventos del
+  calendario con dato real y consenso, y el P/E de cada ETF (iShares, State Street, MSCI, worldperatio). Así se arma historia propia, incluida la del P/E,
+  sin depender de worldperatio. Sin claves ni base de datos; Vercel no despliega esa rama.
+- **Agenda → Sorpresas**: índice de sorpresas económicas por moneda (actividad e inflación por separado), con evolución y las sorpresas más grandes.
+  La historia empieza el 30-nov-2026 y se completa con el tiempo.
+- Verificado: fotos con datos reales (55 eventos, 25 ETF); `npm test` OK (escala, signos, exclusiones, separación); `npm run build` OK.
+
 ## 0.29.0 — 2026-12-07 (Comparar países: modelo v3 con tasa real, dólar y EMBI)
 - **Factores nuevos probados en la prueba hacia atrás**: tasa real, régimen del dólar, riesgo soberano (EMBI) y términos de intercambio.
   Los tres primeros funcionan en contra (los movimientos de 3 meses tienden a revertirse) en las dos mitades; términos de intercambio sin señal.
