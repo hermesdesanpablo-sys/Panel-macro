@@ -32,3 +32,23 @@ export function combine(scores, factors = MODEL.factors, mr = null) {
   }
   return w ? { total: s / w, n } : null;
 }
+
+// Sectores de EE.UU. (SPDR), calibrado con la prueba hacia atrás de api/_lib/sectors.js (55 pares, 26 semanas):
+// - rev   precio relativo vs 5 años (z −2 → +1)                    peso 70: el factor más fuerte en sectores (IC +0,14/+0,16; +0,20/+0,25 si pasa el ADF)
+// - mom12 momentum de 12 meses sin el último (±20% → ±1)           peso 30: chico pero del mismo signo en las dos mitades
+// - val (P/E relativo), mom (13 semanas) y macro: cambian de signo entre mitades → informativos.
+// Prueba: señales fuertes 57–62% de acierto, +3,1/+3,5% en promedio (2021–2026; la reversión necesita 5 años de historia).
+export const SECTOR_MODEL = {
+  version: 's1',
+  factors: {
+    rev: { w: 70, sign: 1 },
+    mom12: { w: 30, sign: 1 },
+    val: { w: 0, sign: 1 },
+    mom: { w: 0, sign: 1 },
+    macro: { w: 0, sign: 1 },
+  },
+  strong: 0.45,
+  tilt: 0.2,
+};
+// Referencia: todos los factores con el mismo peso y a favor (sin calibrar).
+export const SECTOR_MODEL_V0 = { val: { w: 20, sign: 1 }, rev: { w: 20, sign: 1 }, mom: { w: 20, sign: 1 }, mom12: { w: 20, sign: 1 }, macro: { w: 20, sign: 1 } };

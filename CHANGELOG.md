@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0 — 2026-12-07 (Comparar: long/short de sectores de EE.UU.)
+- **Comparar → Sectores de EE.UU.**: cualquier par de los 11 SPDR (XLK, XLF, XLE…): cociente con velas y z de 3/5/10 años, prueba de reversión,
+  conclusión, sensibilidad macro (tasa 10 años, pendiente, crédito, dólar, petróleo) con el aporte de cada una, fundamentos de State Street (P/E forward,
+  crecimiento esperado de ganancias, P/B, flujos), cobertura del par, prueba hacia atrás y matriz de los 110 pares.
+- **Modelo de sectores calibrado** (s1): reversión del precio relativo 70 + momentum de 12 meses 30; P/E, momentum de 13 semanas y macro informativos
+  (cambian de signo entre períodos). Prueba: 57% de acierto y +3,1% por señal fuerte a 26 semanas (2021–2026).
+- P/E de sectores: no hay fuente gratuita con historia más confiable que worldperatio; se filtra (ver 0.27.0) y se muestran los ratios actuales de State Street.
+- Verificado: con datos reales (XLK/XLU, prueba de 55 pares); `npm test` OK; `npm run build` OK; capturas.
+
 ## 0.27.0 — 2026-12-07 (Comparar: prueba hacia atrás, modelo v2, cobertura y reversión a la media)
 - **Prueba hacia atrás** (`api/_lib/backtest.js`, endpoint `bt`, caché 24 h): 55 pares, semanal desde 2016, rendimiento del cociente a 13 y 26 semanas,
   con la información disponible en cada fecha. Tarjeta nueva en Comparar con el resultado por factor y por modelo.

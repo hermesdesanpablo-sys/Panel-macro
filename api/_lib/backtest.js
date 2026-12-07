@@ -26,12 +26,12 @@ export const FACTORS = [
   { key: 'cpi', label: 'Tendencia de la inflación (3 meses)', w: 15 },
   { key: 'rates', label: 'Tendencia de tasas (política, 3 meses)', w: 15 },
 ];
-const clamp = (v) => Math.max(-1, Math.min(1, v));
+export const clamp = (v) => Math.max(-1, Math.min(1, v));
 const DAY = 864e5;
-const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const weekKey = (d) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+export const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+export const weekKey = (d) => { const t = new Date(`${d}T12:00:00Z`); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
 /** Serie diaria → último valor de cada semana { semana (lunes) → v }. */
-const weekly = (s) => { const m = new Map(); for (const p of s) m.set(weekKey(p.d), p.v); return m; };
+export const weekly = (s) => { const m = new Map(); for (const p of s) m.set(weekKey(p.d), p.v); return m; };
 /** Último valor con fecha ≤ d (búsqueda binaria sobre [{d,v}] ordenada). */
 export function asOf(s, d) {
   let lo = 0, hi = s.length - 1, r = -1;
@@ -39,9 +39,9 @@ export function asOf(s, d) {
   return r < 0 ? null : s[r].v;
 }
 /** Índice del último elemento con fecha ≤ d (−1 si ninguno). */
-const lastIdx = (s, d) => { let lo = 0, hi = s.length - 1, r = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (s[mid].d <= d) { r = mid; lo = mid + 1; } else hi = mid - 1; } return r; };
-const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-const sd = (a, m = mean(a)) => Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1));
+export const lastIdx = (s, d) => { let lo = 0, hi = s.length - 1, r = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (s[mid].d <= d) { r = mid; lo = mid + 1; } else hi = mid - 1; } return r; };
+export const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+export const sd = (a, m = mean(a)) => Math.sqrt(a.reduce((x, y) => x + (y - m) ** 2, 0) / (a.length - 1));
 export function corr(x, y) {
   const n = x.length; if (n < 10) return null;
   const mx = mean(x), my = mean(y);
@@ -153,15 +153,15 @@ export function scoreStats(pairs) {
 }
 
 /** Prueba completa: métricas por factor (total, primera y segunda mitad) y desempeño del modelo actual (v2) contra el anterior (v1). */
-export function runBacktest(obs, { h = 26 } = {}) {
+export function runBacktest(obs, { h = 26, factorList = FACTORS, models = { v2: MODEL.factors, v1: MODEL_V1 } } = {}) {
   const key = `f${h}`;
   const use = obs.filter((o) => o[key] != null);
   const dates = [...new Set(use.map((o) => o.d))].sort();
   const split = dates[Math.floor(dates.length / 2)];
   const half = (o) => (o.d < split ? 'is' : 'oos');
-  const factors = FACTORS.map((f) => {
+  const factors = factorList.map((f) => {
     const all = use.filter((o) => o.s[f.key] != null).map((o) => [o.s[f.key], o[key], half(o)]);
-    return { key: f.key, label: f.label, model: MODEL.factors[f.key], all: scoreStats(all), is: scoreStats(all.filter((p) => p[2] === 'is')), oos: scoreStats(all.filter((p) => p[2] === 'oos')) };
+    return { key: f.key, label: f.label, model: Object.values(models)[0]?.[f.key], all: scoreStats(all), is: scoreStats(all.filter((p) => p[2] === 'is')), oos: scoreStats(all.filter((p) => p[2] === 'oos')) };
   });
   const evalModel = (factorsDef, part) => {
     const rows = use.filter((o) => (part ? half(o) === part : true)).map((o) => [combine(o.s, factorsDef, o.mr?.stationary), o[key]]).filter(([c]) => c && c.n >= 2);
@@ -175,10 +175,7 @@ export function runBacktest(obs, { h = 26 } = {}) {
   const revRows = (cond) => use.filter((o) => o.s.rev != null && o.mr && cond(o.mr)).map((o) => [o.s.rev, o[key]]);
   return {
     h, split, from: dates[0], to: dates.at(-1), pairs: new Set(use.map((o) => `${o.a}-${o.b}`)).size, factors,
-    models: {
-      v2: { all: evalModel(MODEL.factors), is: evalModel(MODEL.factors, 'is'), oos: evalModel(MODEL.factors, 'oos') },
-      v1: { all: evalModel(MODEL_V1), is: evalModel(MODEL_V1, 'is'), oos: evalModel(MODEL_V1, 'oos') },
-    },
+    models: Object.fromEntries(Object.entries(models).map(([k, def]) => [k, { all: evalModel(def), is: evalModel(def, 'is'), oos: evalModel(def, 'oos') }])),
     meanReversion: { stationary: scoreStats(revRows((m) => m.stationary)), nonStationary: scoreStats(revRows((m) => !m.stationary)) },
   };
 }

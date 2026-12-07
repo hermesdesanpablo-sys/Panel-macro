@@ -189,7 +189,7 @@ export default function App() {
       )}
 
       <main>
-        {tab === 'compare' && <h2 className="title"><Flag id="compare" /> Comparar países</h2>}
+        {tab === 'compare' && <h2 className="title"><Flag id="compare" /> Comparar</h2>}
         {tab !== 'agenda' && current && (
           <h2 className="title">
             <Flag id={current.id} /> {current.name}

@@ -1,6 +1,6 @@
 // Señales para Comparar (A vs B). Módulo sin JSX para poder testearlo en Node.
 import { kpiByKey, fmtNum } from './format.js';
-import { MODEL } from './model.js';
+import { MODEL, SECTOR_MODEL } from './model.js';
 
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 /** Apreciación de la moneda local contra el USD en 3 meses (%, + = se aprecia). USDXXX sube = se deprecia; EURUSD y DXY al revés. */
@@ -62,3 +62,36 @@ export function pairSignals(A, B, pair) {
   return { factors: f, total, agree, verdict, conflict, earningsDriven, trend: pair?.trend || null };
 }
 
+
+/**
+ * Señales entre dos sectores de EE.UU. (A vs B) con el modelo s1 (src/model.js): reversión del precio relativo 70 y momentum de 12 meses 30;
+ * P/E relativo, momentum de 13 semanas y sensibilidad macro como informativos. `pair` = respuesta del endpoint spair.
+ */
+export function sectorSignals(A, B, pair) {
+  const M = SECTOR_MODEL.factors;
+  const f = [];
+  const add = (key, label, raw, detail) => { const m = M[key]; f.push({ key, label, w: m.w, raw, score: clamp(m.sign * raw), info: !m.w, detail }); };
+  const px = pair?.win?.y5 || pair?.stats;
+  const mr = pair?.meanReversion;
+  if (px) add('rev', 'Reversión del precio relativo (cociente vs media 5 años)', clamp(-px.z / 2),
+    `z = ${fmtNum(px.z, 2)}${mr ? ` · prueba de reversión (ADF): ${mr.stationary ? `sí, vida media ~${fmtNum(mr.halfLife, 0)} semanas` : 'no pasa (la señal es menos confiable)'}` : ''}`);
+  if (pair?.mom12) add('mom12', 'Momentum de 12 meses (sin el último)', pair.mom12.score, `${pair.mom12.chg > 0 ? '+' : ''}${fmtNum(pair.mom12.chg, 1)}% el cociente entre hace 12 meses y hace 1`);
+  const peW = pair?.pe && [pair.pe.win?.y10, pair.pe.win?.y3].find((w) => w?.ok);
+  if (peW) add('val', `Valuación relativa (P/E vs ${peW.years} años, informativo)`, clamp(-peW.z / 2), `P/E relativo ${fmtNum(pair.pe.last, 2)} vs media ${fmtNum(peW.mean, 2)}: z = ${fmtNum(peW.z, 2)}`);
+  if (pair?.stats) add('mom', 'Momentum de 13 semanas (informativo)', clamp(pair.stats.chg13 / 10), `${pair.stats.chg13 > 0 ? '+' : ''}${fmtNum(pair.stats.chg13, 1)}%`);
+  if (pair?.macro) {
+    const top = [...pair.macro.parts].sort((x, y) => Math.abs(y.contrib) - Math.abs(x.contrib)).slice(0, 2);
+    add('macro', 'Sensibilidad macro × tendencias de 13 semanas (informativo)', pair.macro.score,
+      `explica ${pair.macro.pred > 0 ? '+' : ''}${fmtNum(pair.macro.pred, 1)}% del cociente; sobre todo ${top.map((p) => `${p.label} (${p.contrib > 0 ? '+' : ''}${fmtNum(p.contrib, 1)}%)`).join(' y ')}`);
+  }
+  const act = f.filter((x) => x.w > 0);
+  const wsum = act.reduce((a, x) => a + x.w, 0);
+  const total = wsum ? act.reduce((a, x) => a + x.w * x.score, 0) / wsum : 0;
+  const agree = act.filter((x) => Math.sign(x.score) === Math.sign(total) && Math.abs(x.score) >= 0.15).length;
+  const strong = Math.abs(total) >= SECTOR_MODEL.strong && agree === act.length && act.length >= 2;
+  const fav = total > 0 ? A : B, other = total > 0 ? B : A;
+  const verdict = strong ? { kind: 'strong', text: `Long ${fav.name} / short ${other.name}`, fav }
+    : Math.abs(total) >= SECTOR_MODEL.tilt ? { kind: 'tilt', text: `Sesgo a favor de ${fav.name}`, fav }
+    : { kind: 'neutral', text: 'Sin ventaja clara', fav: null };
+  return { factors: f, total, agree, verdict };
+}

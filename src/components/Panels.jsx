@@ -3,7 +3,7 @@ import { TimeChart, PathChart, Spark, AreaSpark, CurveChart, YearChart, PeBandCh
 import { fmtNum, fmtDate, fmtMonth, daysUntil, kpiByKey, fmtChg, ARROW, DIR_WORD, GROUPS, chgDir } from '../format.js';
 import { Flag } from './Flag.jsx';
 import { CmdIcon } from './CmdIcon.jsx';
-import { pairSignals } from '../signals.js';
+import { pairSignals, sectorSignals } from '../signals.js';
 
 function Source({ source, url }) {
   if (!source) return null;
@@ -828,30 +828,31 @@ function HedgeBox({ A, B, hedge, fav }) {
 }
 
 /** Prueba hacia atrás del modelo: cómo le fue a cada factor y al veredicto, con el modelo actual (v2) y el anterior (v1). */
-function BacktestCard() {
+function BacktestCard({ endpoint = 'bt', unit = 'países', models = [['v2', 'Actual (v2)'], ['v1', 'Anterior (v1)']], note = null }) {
   const [bt, setBt] = useState(null);
   const [err, setErr] = useState(null);
   useEffect(() => {
+    setBt(null); setErr(null);
     const mock = new URLSearchParams(location.search).has('mock');
-    (mock ? import('../mock-data.json').then((m) => m.default.bt) : fetch('/api/country?c=bt').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+    (mock ? import('../mock-data.json').then((m) => m.default[endpoint]) : fetch(`/api/country?c=${endpoint}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
       .then(setBt).catch((e) => setErr(e.message));
-  }, []);
+  }, [endpoint]);
   const r = bt?.h26;
   const pct = (x, d = 0) => (x == null ? '—' : `${fmtNum(x * 100, d)}%`);
   const ret = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 1)}%`);
   const ic = (x) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNum(x, 2)}`);
   return (
     <section className="card" id="cmp-backtest">
-      <h3>Prueba hacia atrás del modelo (55 pares, rendimiento del cociente a 26 semanas)</h3>
+      <h3>Prueba hacia atrás del modelo (55 pares de {unit}, rendimiento del cociente a 26 semanas)</h3>
       {err ? <div className="empty">No se pudo calcular: {err}</div> : !r ? <div className="empty">Calculando 10 años de señales…</div> : (
         <>
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>Modelo</th><th>Período</th><th className="num">Señales "long/short"</th><th className="num">Acierto</th><th className="num">Rend. medio a favor</th><th className="num">Sesgos: acierto</th><th className="num">Rend. medio</th></tr></thead>
             <tbody>
-              {[['v2', 'Actual (v2)'], ['v1', 'Anterior (v1)']].flatMap(([k, l]) => [['is', `${r.from.slice(0, 4)}–${r.split.slice(0, 4)}`], ['oos', `${r.split.slice(0, 4)}–${r.to.slice(0, 4)}`]].map(([p, per]) => {
+              {models.flatMap(([k, l]) => [['is', `${r.from.slice(0, 4)}–${r.split.slice(0, 4)}`], ['oos', `${r.split.slice(0, 4)}–${r.to.slice(0, 4)}`]].map(([p, per]) => {
                 const m = r.models[k][p];
                 return (
-                  <tr key={k + p} className={k === 'v1' ? 'sig-info' : ''}>
+                  <tr key={k + p} className={k !== models[0][0] ? 'sig-info' : ''}>
                     <td className="name">{l}</td><td>{per}</td><td className="num">{fmtNum(m.strong?.n, 0)}</td><td className="num"><b>{pct(m.strong?.hit)}</b></td>
                     <td className="num"><b>{ret(m.strong?.avg)}</b></td><td className="num">{pct(m.tilt?.hit)}</td><td className="num">{ret(m.tilt?.avg)}</td>
                   </tr>
@@ -865,22 +866,22 @@ function BacktestCard() {
               {r.factors.map((f) => (
                 <tr key={f.key}>
                   <td className="name">{f.label}</td><td className="num"><b>{ic(f.all.ic)}</b></td><td className="num">{ic(f.is.ic)}</td><td className="num">{ic(f.oos.ic)}</td><td className="num">{pct(f.all.hit)}</td>
-                  <td>{f.model?.w ? `${f.model.w}%${f.model.sign < 0 ? ', en contra' : ''}${f.key === 'rev' ? ', solo si revierte' : ''}` : 'informativo'}</td>
+                  <td>{f.model?.w ? `${f.model.w}%${f.model.sign < 0 ? ', en contra' : ''}${f.model.needsMeanReversion ? ', solo si revierte' : ''}` : 'informativo'}</td>
                 </tr>
               ))}
-              <tr><td className="name">Reversión, solo pares que pasan la prueba ADF</td><td className="num"><b>{ic(r.meanReversion.stationary.ic)}</b></td><td colSpan={2} className="muted">vs {ic(r.meanReversion.nonStationary.ic)} en los que no</td><td className="num">{pct(r.meanReversion.stationary.hit)}</td><td>filtro del factor de reversión</td></tr>
+              {r.meanReversion && <tr><td className="name">Reversión, solo pares que pasan la prueba ADF</td><td className="num"><b>{ic(r.meanReversion.stationary.ic)}</b></td><td colSpan={2} className="muted">vs {ic(r.meanReversion.nonStationary.ic)} en los que no</td><td className="num">{pct(r.meanReversion.stationary.hit)}</td><td>{endpoint === 'bt' ? 'filtro del factor de reversión' : 'se muestra en la lectura'}</td></tr>}
             </tbody>
           </table></div>
           <div className="card-foot">
             <span>
-              Cada semana desde {r.from} se recalculan las señales con la información disponible en ese momento (IPC con 45 días de rezago, P/E mensual,
+              {note && <>{note} </>}Cada semana desde {r.from} se recalculan las señales con la información disponible en ese momento ({endpoint === 'bt' ? 'IPC con 45 días de rezago, ' : ''}P/E mensual,
               ventanas que terminan en esa fecha) y se comparan con el rendimiento del cociente de los ETF en las 26 semanas siguientes. IC = correlación entre
-              la señal y ese rendimiento (0 = nada; con datos de mercado, 0,05–0,10 ya es útil). Acierto = la señal acertó el sentido. Las tasas son la de política
-              (en vivo, igual). <b>Cuidado:</b> los signos del modelo v2 se eligieron mirando toda la historia (se quedaron los factores que apuntan igual en las
-              dos mitades); las ventanas se superponen y los pares están correlacionados, así que la evidencia es moderada. Momentum y tasas funcionan "en
-              contra": el país que más subió o más bajó tasas tendió a rendir menos después. Moneda e inflación no mostraron poder estable.
+              la señal y ese rendimiento (0 = nada; con datos de mercado, 0,05–0,10 ya es útil). Acierto = la señal acertó el sentido.{endpoint === 'bt' && ' Las tasas son la de política (en vivo, igual).'}
+              <b> Cuidado:</b> los pesos y signos se eligieron mirando toda la historia (se quedaron los factores que apuntan igual en las
+              dos mitades); las ventanas se superponen y los pares están correlacionados, así que la evidencia es moderada.
+              {endpoint === 'bt' && ' Momentum y tasas funcionan "en contra": el país que más subió o más bajó tasas tendió a rendir menos después. Moneda e inflación no mostraron poder estable.'}
             </span>
-            <Source source="Cálculo propio: Yahoo, worldperatio y BIS" url="https://data.bis.org/" />
+            <Source source={endpoint === 'bt' ? 'Cálculo propio: Yahoo, worldperatio y BIS' : 'Cálculo propio: Yahoo y worldperatio'} url={endpoint === 'bt' ? 'https://data.bis.org/' : 'https://finance.yahoo.com/'} />
           </div>
         </>
       )}
@@ -889,16 +890,17 @@ function BacktestCard() {
 }
 
 /** Matriz de valuación relativa: z de cada par (fila / columna). Clic = comparar ese par. */
-function PairsMatrix({ countries, onPick, a, b }) {
+function PairsMatrix({ countries, onPick, a, b, endpoint = 'pairs', sectors = false }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
-  const [mode, setMode] = useState('pe');
+  const [mode, setMode] = useState(sectors ? 'price' : 'pe');
   useEffect(() => {
-    if (new URLSearchParams(location.search).has('mock')) { import('../mock-data.json').then((m) => setData(m.default.pairs)).catch(() => {}); return; }
-    fetch('/api/country?c=pairs').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); setData(j); }).catch((e) => setErr(e.message));
-  }, []);
-  const name = (id) => countries.find((p) => p.id === id)?.name || id.toUpperCase();
-  const ids = (data?.countries || []).filter((id) => countries.some((p) => p.id === id));
+    setData(null); setErr(null);
+    if (new URLSearchParams(location.search).has('mock')) { import('../mock-data.json').then((m) => setData(m.default[endpoint])).catch(() => {}); return; }
+    fetch(`/api/country?c=${endpoint}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); setData(j); }).catch((e) => setErr(e.message));
+  }, [endpoint]);
+  const name = (id) => (sectors ? data?.sectors?.find((x) => x.id === id)?.name : countries.find((p) => p.id === id)?.name) || id.toUpperCase();
+  const ids = sectors ? (data?.sectors || []).map((x) => x.id) : (data?.countries || []).filter((id) => countries.some((p) => p.id === id));
   const cell = (x, y) => data?.cells.find((c) => c.a === x && c.b === y);
   const val = (c) => (c ? (mode === 'pe' ? c.zPe : c.zPrice) : null);
   return (
@@ -908,15 +910,15 @@ function PairsMatrix({ countries, onPick, a, b }) {
         <div className="seg" role="group" aria-label="Medida">
           {[['pe', 'P/E relativo'], ['price', 'Precio relativo (5 años)']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
         </div>
-        <span className="muted">Negativo = el país de la fila está barato frente al de la columna, respecto de su historia. Clic en una celda para compararlos.</span>
+        <span className="muted">Negativo = {sectors ? 'el sector' : 'el país'} de la fila está barato frente al de la columna, respecto de su historia. Clic en una celda para compararlos.</span>
       </div>
       {err ? <div className="empty">No se pudo armar la matriz: {err}</div> : !data ? <div className="empty">Calculando 110 pares…</div> : (
         <div className="tbl-wrap"><table className="tbl zmx">
-          <thead><tr><th />{ids.map((y) => <th key={y} title={name(y)}><Flag id={y} /></th>)}</tr></thead>
+          <thead><tr><th />{ids.map((y) => <th key={y} title={name(y)}>{sectors ? y : <Flag id={y} />}</th>)}</tr></thead>
           <tbody>
             {ids.map((x) => (
               <tr key={x}>
-                <td className="name"><span className="cell-flag"><Flag id={x} />{name(x)}</span></td>
+                <td className="name"><span className="cell-flag">{!sectors && <Flag id={x} />}{sectors ? `${x} · ${name(x)}` : name(x)}</span></td>
                 {ids.map((y) => {
                   if (x === y) return <td key={y} className="zc zc-self" />;
                   const c = cell(x, y), v = val(c);
@@ -934,7 +936,7 @@ function PairsMatrix({ countries, onPick, a, b }) {
         </table></div>
       )}
       <div className="card-foot">
-        <span>P/E relativo: worldperatio, ventana de 10 años si pasa el control de calidad de las dos series; si no, 3 años. Precio relativo: ETF MSCI con dividendos, 5 años.
+        <span>P/E relativo: worldperatio, ventana de 10 años si pasa el control de calidad de las dos series; si no, 3 años. Precio relativo: {sectors ? 'SPDR' : 'ETF MSCI'} con dividendos, 5 años.
           Color: azul = barato (z ≤ −0,5; más intenso ≤ −1), naranja = caro (≥ +0,5; más intenso ≥ +1). Cada par aparece dos veces con signo opuesto.</span>
         <Source source="Cálculo propio con Yahoo Finance y worldperatio" url="https://worldperatio.com/" />
       </div>
@@ -947,7 +949,128 @@ function ScoreBadge({ score, A, B }) {
   return <span className={`sig-badge ${score > 0 ? 'sb-a' : 'sb-b'}`}><Flag id={p.id} />{p.name} {score > 0 ? '▲' : '▼'} {fmtNum(Math.abs(score) * 100, 0)}</span>;
 }
 
-export function ComparePanel({ countries, a, b, setA, setB }) {
+/** Sectores de EE.UU. (SPDR): par, conclusión con el modelo s1, cobertura, prueba hacia atrás y matriz. */
+const SECTOR_LIST = [['XLK', 'Tecnología'], ['XLC', 'Comunicaciones'], ['XLY', 'Consumo discrecional'], ['XLP', 'Consumo básico'], ['XLE', 'Energía'], ['XLF', 'Financiero'],
+  ['XLV', 'Salud'], ['XLI', 'Industrial'], ['XLB', 'Materiales'], ['XLRE', 'Real estate'], ['XLU', 'Servicios públicos']].map(([id, name]) => ({ id, name }));
+function SectorCompare() {
+  const read = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+  const [a, setA0] = useState(() => read('cmp.sa', 'XLK'));
+  const [b, setB0] = useState(() => read('cmp.sb', 'XLU'));
+  const setA = (v) => { setA0(v); try { localStorage.setItem('cmp.sa', v); } catch { /* */ } };
+  const setB = (v) => { setB0(v); try { localStorage.setItem('cmp.sb', v); } catch { /* */ } };
+  const [pair, setPair] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    let off = false;
+    setPair(null); setErr(null);
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => { const p = m.default.spair; if (p?.a === a && p?.b === b) return p; throw new Error('En modo de ejemplo solo está el par XLK–XLU'); })
+      : fetch(`/api/country?c=spair&a=${a}&b=${b}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then((p) => !off && setPair(p)).catch((e) => !off && setErr(e.message));
+    return () => { off = true; };
+  }, [a, b]);
+  // Fundamentos de State Street (los mismos de Valuación): P/E forward, crecimiento esperado de ganancias, P/B y flujos.
+  const [val, setVal] = useState(null);
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.val) : fetch('/api/country?c=val').then((r) => (r.ok ? r.json() : null))).then(setVal).catch(() => {});
+  }, []);
+  const A = SECTOR_LIST.find((x) => x.id === a), B = SECTOR_LIST.find((x) => x.id === b);
+  const sig = sectorSignals(A, B, pair);
+  const row = (id) => val?.sectors?.rows?.find((r) => r.ticker === id || r.cid === id);
+  const ra = row(a), rb = row(b);
+  const w = pair?.win?.y5;
+  const zTxt = (x) => (x == null ? '—' : `${x.z > 0 ? '+' : ''}${fmtNum(x.z, 2)}`);
+  const sel = (v, on, other) => (
+    <select className="cmp-sector" value={v} onChange={(e) => on(e.target.value)} aria-label="Sector">
+      {SECTOR_LIST.filter((x) => x.id !== other).map((x) => <option key={x.id} value={x.id}>{x.id} · {x.name}</option>)}
+    </select>
+  );
+  return (
+    <>
+      <div className="cmp-pick">
+        {sel(a, setA, b)}
+        <button className="btn swap" onClick={() => { setA(b); setB(a); }} aria-label="Intercambiar sectores">⇄</button>
+        {sel(b, setB, a)}
+      </div>
+      <section className="card" id="cmp-ratio">
+        <h3>Precio relativo {A.name} / {B.name} ({a}/{b}, con dividendos, velas semanales)</h3>
+        {err ? <div className="empty">No se pudo calcular: {err}</div> : !pair ? <div className="empty">Cargando 10 años de precios…</div> : (
+          <>
+            <div className="ratio-z">z 3 años <b>{zTxt(pair.win.y3)}</b> · 5 años <b>{zTxt(pair.win.y5)}</b> · 10 años <b>{zTxt(pair.win.y10)}</b> · 13 semanas {pair.stats.chg13 > 0 ? '+' : ''}{fmtNum(pair.stats.chg13, 1)}%
+              {pair.meanReversion && <> · prueba de reversión (ADF): <b>{pair.meanReversion.stationary ? `sí, vida media ~${fmtNum(pair.meanReversion.halfLife, 0)} semanas` : 'no pasa'}</b></>}</div>
+            {w && <CandleChart candles={pair.candles.slice(-261)} mean={w.mean} sd={w.sd} />}
+            <div className="card-foot"><span>Cociente de los SPDR con dividendos (Yahoo). Sube = {A.name} rinde más. Media y desvíos de 5 años.</span><Source source="Cálculo propio con Yahoo Finance" url={`https://finance.yahoo.com/quote/${a}`} /></div>
+          </>
+        )}
+      </section>
+      {pair && (
+        <section className="card verdict" id="cmp-verdict">
+          <h3>Conclusión: ¿{A.name} o {B.name}?</h3>
+          <div className={`verdict-box v-${sig.verdict.kind}`}>
+            <span className="verdict-text">{sig.verdict.text}</span>
+            <span className="muted">Puntaje {sig.total > 0 ? '+' : ''}{fmtNum(sig.total * 100, 0)} de ±100 ({sig.total >= 0 ? `+ favorece a ${A.name}` : `− favorece a ${B.name}`})</span>
+          </div>
+          <div className="tbl-wrap"><table className="tbl sig-tbl">
+            <thead><tr><th>Señal</th><th>Lectura</th><th>Favorece a</th><th>Peso</th></tr></thead>
+            <tbody>
+              {sig.factors.map((x) => (
+                <tr key={x.key} className={x.w ? '' : 'sig-info'}>
+                  <td className="name">{x.label}</td><td>{x.detail}</td><td><ScoreBadge score={x.score} A={A} B={B} /></td><td className="num">{x.w ? `${x.w}%` : 'informativo'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table></div>
+          {pair.macro && (
+            <div className="tbl-wrap"><table className="tbl">
+              <thead><tr><th>Variable macro (13 semanas al {fmtDate(pair.macro.asOf)})</th><th className="num">Sensibilidad del cociente</th><th className="num">Cambio</th><th className="num">Aporte al cociente</th></tr></thead>
+              <tbody>{pair.macro.parts.map((p) => (
+                <tr key={p.key}><td className="name">{p.label}</td><td className="num">{fmtNum(p.beta, 2)}</td>
+                  <td className="num">{['y10', 'curve'].includes(p.key) ? `${p.trend > 0 ? '+' : ''}${fmtNum(p.trend * 100, 0)} pb` : `${p.trend > 0 ? '+' : ''}${fmtNum(p.trend * 100, 1)}%`}</td>
+                  <td className="num">{p.contrib > 0 ? '+' : ''}{fmtNum(p.contrib, 1)}%</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+          {(ra || rb) && (
+            <div className="tbl-wrap"><table className="tbl">
+              <thead><tr><th>Fundamentos (State Street)</th><th className="num">{a}</th><th className="num">{b}</th></tr></thead>
+              <tbody>
+                {[['P/E forward (12 meses)', (r) => fmtNum(r?.ssga?.peFwd, 1)], ['Crecimiento esperado de ganancias (%)', (r) => fmtNum(r?.ssga?.epsGrowth, 1)],
+                  ['P/B', (r) => fmtNum(r?.ssga?.pb, 2)], ['Flujos del ETF, 1 mes (USD M)', (r) => fmtNum(r?.flows?.m1, 0)], ['Flujos del ETF, 3 meses (USD M)', (r) => fmtNum(r?.flows?.m3, 0)]]
+                  .map(([l, f]) => <tr key={l}><td className="name">{l}</td><td className="num">{f(ra)}</td><td className="num">{f(rb)}</td></tr>)}
+              </tbody>
+            </table></div>
+          )}
+          {pair.hedge && <HedgeBox A={A} B={B} hedge={pair.hedge} fav={sig.verdict.fav} />}
+          <ul className="verdict-notes">
+            {pair.pe?.anomalyNotes?.length > 0 && <li className="warn-txt">{pair.pe.anomalyNotes.join('. ')}.</li>}
+            <li>Modelo de sectores calibrado con la prueba hacia atrás (abajo): reversión del precio relativo 70% y momentum de 12 meses 30%. P/E relativo, momentum
+              de 13 semanas y sensibilidad macro se muestran pero no pesan: cambiaron de signo entre períodos. Sensibilidad macro = regresión de 3 años de los
+              rendimientos semanales del cociente contra tasa 10 años, pendiente 10Y − 3M, crédito (HYG/IEF), dólar y petróleo; aporte = sensibilidad × cambio de 13 semanas.</li>
+            <li>No es una recomendación de inversión.</li>
+          </ul>
+        </section>
+      )}
+      <BacktestCard endpoint="sbt" unit="sectores" models={[['s1', 'Actual (s1)'], ['base', 'Sin calibrar']]} note="Desde 2021 (la reversión necesita 5 años de historia)." />
+      <PairsMatrix endpoint="spairs" sectors a={a} b={b} onPick={(x, y) => { setA(x); setB(y); document.getElementById('cmp-ratio')?.scrollIntoView({ behavior: 'smooth' }); }} />
+    </>
+  );
+}
+
+export function ComparePanel(props) {
+  const [mode, setMode0] = useState(() => { try { return localStorage.getItem('cmp.mode') || 'countries'; } catch { return 'countries'; } });
+  const setMode = (m) => { setMode0(m); try { localStorage.setItem('cmp.mode', m); } catch { /* */ } };
+  return (
+    <>
+      <div className="seg cmp-mode" role="group" aria-label="Comparar">
+        {[['countries', 'Países'], ['sectors', 'Sectores de EE.UU.']].map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>)}
+      </div>
+      {mode === 'sectors' ? <div className="panel"><SectorCompare /></div> : <CountryCompare {...props} />}
+    </>
+  );
+}
+
+function CountryCompare({ countries, a, b, setA, setB }) {
   const A = countries.find((p) => p.id === a);
   const B = countries.find((p) => p.id === b);
   if (!A || !B) return <div className="empty big">Cargando países…</div>;

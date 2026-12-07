@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -50,6 +50,7 @@ api/_lib/eme.js             Colombia: Encuesta mensual de expectativas de analis
 api/_lib/a3.js              A3 Mercados: dólar UST$T (stream SSE de la portada); sin operaciones, A3500 del BCRA
 src/model.js                Modelo de Comparar v2 (pesos y signos calibrados con la prueba hacia atrás); lo usan signals.js y backtest.js
 src/signals.js              Señales y conclusión de Comparar (modelo v2): P/E relativo 30, reversión 30 solo si el cociente revierte (ADF), momentum 20 y tasas 20 en contra; moneda e inflación informativos
+api/_lib/sectors.js         Long/short de sectores de EE.UU. (SPDR): factores, sensibilidad macro (OLS), prueba hacia atrás (?c=sbt), par (?c=spair&a=XLK&b=XLU) y matriz (?c=spairs)
 api/_lib/backtest.js        Prueba hacia atrás del modelo (55 pares, semanal, 2016–hoy; ?c=bt, caché 24 h), ratio de cobertura y prueba de reversión a la media (ADF, vida media)
 api/_lib/fedprobs.js        Probabilidades de la Fed por reunión: futuros ZQ (método FedWatch, cálculo propio) y Polymarket (API Gamma)
 api/_lib/treasury.js        Licitaciones del Tesoro: cronograma tentativo (PDF) + TreasuryDirect (anunciadas y resultados)
@@ -372,6 +373,15 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - worldperatio (`cleanWorldPe`): descarta picos aislados (×2 contra la mediana de 3 meses antes y 3 después; últimos meses ×2,5 contra los 6 previos) y
   valores ≤ 0; si el P/E diario es anómalo usa el último mensual y recalcula el z de su tabla. El 7-dic-2026 publicó Brasil 0,26 y Perú 2,58.
   No hay otra fuente gratuita con historia de P/E por país/sector: la propia se arma guardando fotos diarias (pendiente 6).
+
+### Notas de Comparar – Sectores de EE.UU.
+- 11 SPDR Select Sector (sin SPY). Precios de Yahoo con dividendos; P/E de worldperatio (filtrado; en la prueba hacia atrás solo meses posteriores al
+  lanzamiento de cada ETF, `ETF_LAUNCH`); fundamentos de State Street (P/E forward, crecimiento esperado de ganancias, P/B, flujos) desde el endpoint `val`.
+- Macro (todo Yahoo, sin claves): ^TNX (10 años), ^TNX − ^IRX (pendiente 10Y − 3M), HYG/IEF (crédito), DX-Y.NYB (dólar), CL=F (petróleo). Factor macro:
+  OLS de 156 semanas de los rendimientos del cociente contra los cambios semanales de esas 5 variables × su cambio de 13 semanas (±5% → ±1).
+- Prueba hacia atrás (7-dic-2026, 26 semanas): reversión del precio IC +0,14 (+0,20 con ADF), momentum de 12 meses +0,03 en las dos mitades;
+  P/E relativo (−0,15 / +0,14), momentum de 13 semanas y macro cambian de signo → informativos. Modelo s1: reversión 70 + momentum 12 meses 30:
+  57% de acierto y +3,1% por señal fuerte (2021–2026; la reversión necesita 5 años de historia). A 13 semanas: 62%, +3,5%.
 
 ### Notas de Valuación (iShares)
 - P/E y P/B: `blackrock.com/varnish-api/.../api/v2/get-product-data?appType=PRODUCT_PAGE&appSubType=ISHARES&targetSite=us-ishares&locale=en_US&userType=individual&portfolioId=<id>&component=fundamentalsAndRisk`.

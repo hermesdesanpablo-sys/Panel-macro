@@ -17,7 +17,7 @@ assert.deepEqual(parseCsv('a,b,c\n1,"x, y",3\n'), [['a', 'b', 'c'], ['1', 'x, y'
 const out = {};
 let fails = 0;
 for (const [id, fn] of Object.entries(ADAPTERS)) {
-  const p = await fn(id === 'pair' ? { a: 'br', b: 'mx' } : {});
+  const p = await fn(id === 'pair' ? { a: 'br', b: 'mx' } : id === 'spair' ? { a: 'XLK', b: 'XLU' } : {});
   out[id] = { ...p, updatedAt: new Date().toISOString(), mock: true };
   const missing = (p.kpis || []).filter((k) => k.value == null && k.source !== 'Pendiente').map((k) => k.label);
   const problems = [...p.errors.map((e) => `${e.source}: ${e.message}`), ...missing.map((m) => `KPI vacío: ${m}`)];
@@ -64,6 +64,29 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     if (r && (r.factors.length !== 6 || r.factors.some((f) => f.all.n < 100))) problems.push('prueba hacia atrás: factores sin observaciones');
     if (r && (!r.models.v2.all.n || !r.models.v1.all.n)) problems.push('prueba hacia atrás: faltan los modelos');
     console.log(`${problems.length ? '✗' : '✓'} bt: ${r?.pairs} pares, ${r?.from}…${r?.to}, IC v2 ${r?.models.v2.all.ic?.toFixed(3)}`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
+  if (id === 'sbt') {
+    const r = p.h26;
+    if (!r || r.pairs !== 55 || r.factors.length !== 5 || !r.models.s1?.all.n) problems.push(`sectores: prueba hacia atrás incompleta (${r?.pairs} pares)`);
+    console.log(`${problems.length ? '✗' : '✓'} sbt: ${r?.pairs} pares de sectores, IC s1 ${r?.models.s1?.all.ic?.toFixed(3)}`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
+  if (id === 'spair') {
+    if (p.candles.length < 200 || !p.win?.y5 || !p.hedge || !p.meanReversion || !p.mom12) problems.push('sectores: par incompleto');
+    if (!p.macro || p.macro.parts.length !== 5) problems.push('sectores: falta la sensibilidad macro');
+    console.log(`${problems.length ? '✗' : '✓'} spair: ${p.a}/${p.b}, ${p.candles.length} velas, macro ${p.macro?.pred?.toFixed(1)}%`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
+  if (id === 'spairs') {
+    if (p.cells.length !== 110 || p.cells.some((c) => c.zPrice == null)) problems.push(`sectores: matriz con ${p.cells.length} celdas`);
+    console.log(`${problems.length ? '✗' : '✓'} spairs: ${p.cells.length} pares de sectores`);
     problems.forEach((x) => console.log('    ' + x));
     fails += problems.length;
     continue;
@@ -390,6 +413,19 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(w.pe === 10.8 && Math.abs(w.stats.y5.z - (10.8 - 12) / 2) < 1e-9 && w.stats.y5.label === 'Fair', 'P/E diario y z recalculados');
   assert.ok(/anómalo/.test(w.anomalyNote || ''), 'aviso para la UI');
   console.log('✓ worldperatio: filtro de datos anómalos');
+}
+// Sectores: regresión múltiple y señales con el modelo s1.
+{
+  const { ols } = await import('../api/_lib/sectors.js');
+  const X = Array.from({ length: 50 }, (_, i) => [Math.sin(i), Math.cos(i / 3)]);
+  const b = ols(X, X.map(([x1, x2]) => 0.5 + 2 * x1 - 3 * x2));
+  assert.ok(Math.abs(b[0] - 2) < 1e-9 && Math.abs(b[1] + 3) < 1e-9, `OLS (${b})`);
+  const { sectorSignals } = await import('../src/signals.js');
+  const sig = sectorSignals({ id: 'XLK', name: 'Tecnología' }, { id: 'XLU', name: 'Servicios públicos' },
+    { win: { y5: { z: -1.6 } }, stats: { z: -1.6, chg13: -12 }, mom12: { score: 0.6, chg: 12 }, meanReversion: { stationary: true, halfLife: 30 } });
+  assert.ok(sig.verdict.kind === 'strong' && sig.verdict.fav.id === 'XLK', `sectores: long/short con reversión y momentum de 12 meses (${sig.total})`);
+  assert.equal(sig.factors.find((x) => x.key === 'mom').w, 0, 'sectores: momentum de 13 semanas informativo');
+  console.log('✓ sectores: OLS y señales');
 }
 // Aviso de versión nueva: nombre del bundle en el index.html publicado.
 {

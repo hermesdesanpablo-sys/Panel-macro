@@ -486,3 +486,6 @@ a.src:hover { color: var(--accent); }
 .sig-tbl tr.sig-info td, .tbl tr.sig-info td { color: var(--text-muted); }
 .hedge-box { margin: 12px 0 4px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 8px; font-size: 13.5px; line-height: 1.5; }
 #cmp-backtest .tbl-wrap + .tbl-wrap { margin-top: 18px; }
+.cmp-mode { margin: 0 0 14px; }
+.cmp-sector { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px 10px; font-size: 14px; min-width: 220px; }
+.verdict .tbl-wrap + .tbl-wrap { margin-top: 18px; }
