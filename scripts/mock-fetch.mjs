@@ -253,6 +253,25 @@ export async function mockFetch(input, init = {}) {
     return json([{ securityType: 'Note', securityTerm: '2-Year', type: 'Note', floatingRate: 'No', auctionDate: d(-1), offeringAmount: '69000000000', highYield: '4.700', bidToCoverRatio: '2.65' }]);
   }
   // Polymarket (API Gamma): un evento "Fed Decision in <mes>?" para la próxima reunión del FOMC y uno ajeno que se ignora.
+  // CFTC COT (Socrata): filas semanales (martes) desde la fecha pedida, para cada código de la consulta.
+  if (url.host === 'publicreporting.cftc.gov') {
+    const where = url.searchParams.get('$where') || '';
+    const codes = [...where.matchAll(/'([0-9A-Z]{6})'/g)].map((m) => m[1]);
+    const from = Date.parse(`${(where.match(/>='(\d{4}-\d{2}-\d{2})'/) || [])[1] || '2016-01-01'}T00:00:00Z`);
+    const dis = url.pathname.includes('72hh-3qpy');
+    const [L, S] = dis ? ['m_money_positions_long_all', 'm_money_positions_short_all'] : ['lev_money_positions_long', 'lev_money_positions_short'];
+    const rows = [];
+    codes.forEach((code, ci) => {
+      let t = from + ((9 - new Date(from).getUTCDay()) % 7) * DAY; // primer martes
+      for (let i = 0; t < Date.now(); i++, t += 7 * DAY) {
+        const net = Math.sin(i / 20 + ci) * 30000 + rnd() * 8000;
+        rows.push({ cftc_contract_market_code: code, report_date_as_yyyy_mm_dd: `${iso(t)}T00:00:00.000`, open_interest_all: '200000',
+          [L]: String(Math.round(60000 + net / 2)), [S]: String(Math.round(60000 - net / 2)),
+          ...(dis ? {} : { asset_mgr_positions_long: '50000', asset_mgr_positions_short: '40000' }) });
+      }
+    });
+    return json(rows);
+  }
   if (url.host === 'gamma-api.polymarket.com') {
     const { POLICY_MEETINGS } = await import('../api/_lib/calendar.js');
     const next = POLICY_MEETINGS.us.dates.find((x) => x > iso(Date.now()));

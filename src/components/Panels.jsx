@@ -2401,6 +2401,59 @@ export function EconCalendar({ data }) {
   );
 }
 
+/** Posicionamiento especulativo de la CFTC (COT): neto de fondos apalancados / managed money en % del interés abierto, contra 3 años. */
+const COT_GROUPS = [['fx', 'Monedas (largo = moneda contra el USD; índice dólar = largo de USD)'], ['rates', 'Bonos del Tesoro'], ['equity', 'Acciones'], ['cmd', 'Commodities']];
+export function CotPanel() {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.cot) : fetch('/api/country?c=cot').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then(setData).catch((e) => setErr(e.message));
+  }, []);
+  const sgn = (v, d = 1) => (v == null ? <span className="muted">—</span> : <span className={pn(v)}>{v > 0 ? '▲ +' : v < 0 ? '▼ ' : ''}{fmtNum(v, d)}</span>);
+  const zCell = (z) => (z == null ? <span className="muted">—</span> : <b className={Math.abs(z) >= 1.5 ? pn(z) : ''} title={Math.abs(z) >= 1.5 ? 'Posición extrema contra los últimos 3 años' : undefined}>{z > 0 ? '+' : ''}{fmtNum(z, 2)}{Math.abs(z) >= 1.5 ? ' ⚑' : ''}</b>);
+  return (
+    <section className="card" id="cot">
+      <h3>Posicionamiento especulativo en futuros (CFTC, Commitments of Traders){data?.asOf ? ` · posiciones al ${fmtDate(data.asOf)}` : ''}</h3>
+      {err ? <div className="empty">No se pudo leer la CFTC: {err}</div> : !data ? <div className="empty">Cargando…</div> : (
+        <div className="tbl-wrap"><table className="tbl">
+          <thead><tr><th>Mercado</th><th className="num">Neto (% del interés abierto)</th><th className="num">Δ 1 sem.</th><th className="num">Δ 13 sem.</th>
+            <th className="num">z 3 años</th><th className="num">Percentil</th><th>Últimos 2 años</th><th className="num">Asset managers</th></tr></thead>
+          <tbody>
+            {COT_GROUPS.map(([g, title]) => [
+              <tr key={g} className="grp"><td colSpan={8}>{title}</td></tr>,
+              ...data.rows.filter((r) => r.group === g).map((r) => (
+                <tr key={r.key}>
+                  <td className="name"><span className="cell-flag">{r.cid && <Flag id={r.cid} />}{r.label}</span> <span className="muted">· {r.who}</span></td>
+                  {r.error ? <td colSpan={7} className="muted">{r.error}</td> : <>
+                    <td className="num">{sgn(r.pct)}</td>
+                    <td className="num">{sgn(r.chg1w)}</td>
+                    <td className="num">{sgn(r.chg13w)}</td>
+                    <td className="num">{zCell(r.z)}</td>
+                    <td className="num">{r.pctile == null ? '—' : fmtNum(r.pctile, 0)}</td>
+                    <td style={{ width: 120 }}>{r.spark?.length > 2 && <Spark data={r.spark} height={28} />}</td>
+                    <td className="num">{r.am == null ? <span className="muted">—</span> : sgn(r.am)}</td>
+                  </>}
+                </tr>
+              )),
+            ])}
+          </tbody>
+        </table></div>
+      )}
+      <div className="card-foot">
+        <span>
+          Posición neta (largos − cortos) de los especuladores en % del interés abierto: <b>fondos apalancados</b> (fondos de cobertura y CTA) en financieros y
+          <b> managed money</b> en commodities; los <b>asset managers</b> (fondos de inversión, posiciones más estructurales) van aparte. Posiciones del martes,
+          publicadas el viernes. z contra 3 años; ⚑ = |z| ≥ 1,5 (mercado muy cargado de un lado). En monedas, la prueba hacia atrás muestra que la moneda más cargada a
+          la compra tendió a rendir menos en los pares de Comparar, pero no mejora el modelo en todo el período: en Comparar figura como informativo.
+        </span>
+        <Source source="CFTC, Commitments of Traders" url={data?.url || 'https://www.cftc.gov/MarketReports/CommitmentsofTraders/index.htm'} />
+      </div>
+    </section>
+  );
+}
+
 /** Índice de sorpresas económicas por moneda: actividad (dato mejor o peor que el consenso) e inflación (por encima o por debajo). */
 const CCY_FLAG_ID = { USD: 'us', EUR: 'eu', GBP: 'gb', JPY: 'jp', CAD: 'ca', CNY: 'cn', BRL: 'br', MXN: 'mx', CLP: 'cl', COP: 'co', ARS: 'ar', PEN: 'pe', INR: 'in' };
 export function SurprisePanel() {

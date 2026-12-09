@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise|cot  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -40,6 +40,7 @@ api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): rea
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
+api/_lib/cot.js             CFTC Commitments of Traders: posicionamiento especulativo (monedas, Tesoro, índices, commodities) en Agenda → Posicionamiento (?c=cot)
 api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
 scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
 api/_lib/store.js           Guardado chico entre pedidos: Runtime Cache de Vercel (@vercel/functions); Map en memoria fuera de Vercel
@@ -395,6 +396,10 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   y EMBI (cambio de 3 meses, solo AL; −0,09/−0,01). Términos de intercambio (`TOT_EXPOSURE` × cobre/petróleo/soja/oro) sin señal → informativo.
   Resultado: señales fuertes 55%/63% de acierto y +2,5%/+5,4% (1ª/2ª mitad), contra 53%/56% y +1,9%/+2,5% de v2.
   En vivo, el endpoint `pair` calcula estos factores con `buildObservations(..., { latest: true })` sobre los datos de los dos países: mismo código que la prueba.
+- COT de la CFTC (`cot.js`, factor `cot` en la prueba, 9-dic-2026): z de 3 años del neto de fondos apalancados en la moneda, A − B. Solo 15 pares (BR, MX,
+  CA, EU, JP, US). IC en contra en las dos mitades (−0,06/−0,11 a 26 semanas), pero sumado a v3 empeora las señales fuertes de 2016–2021 → informativo.
+  API: `publicreporting.cftc.gov/resource/gpe5-46if.json` (TFF: `lev_money_positions_long/short`, `asset_mgr_*`) y `72hh-3qpy.json` (Disaggregated:
+  `m_money_positions_long_all/short_all`), filtro `cftc_contract_market_code in(...)`. Códigos en `COT_MARKETS`.
 - Informativos sin prueba: crecimiento de ganancias implícito (P/E / P/E forward de MSCI, solo hay dato de hoy) y eventos políticos de 6 meses (Agenda).
 - Reversión a la media: ADF simple sobre el logaritmo del cociente semanal de 5 años (valor crítico −2,86) y vida media −ln2/ln(1+b).
 - Cobertura (`hedgeRatio`): beta y cociente de volatilidades con rendimientos semanales de 2 años.

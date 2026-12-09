@@ -61,10 +61,19 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   if (id === 'bt') {
     const r = p.h26;
     if (!r || r.pairs !== 55) problems.push(`prueba hacia atrás: ${r?.pairs} pares (esperados 55)`);
-    const core = ['val', 'rev', 'mom', 'fx', 'cpi', 'rates', 'real', 'usd', 'embi', 'tot'];
-    if (r && (r.factors.length !== 10 || r.factors.filter((f) => core.includes(f.key)).some((f) => f.all.n < 100))) problems.push(`prueba hacia atrás: factores sin observaciones (${r.factors.filter((f) => f.all.n < 100).map((f) => f.key)})`);
+    const core = ['val', 'rev', 'mom', 'fx', 'cpi', 'rates', 'real', 'usd', 'embi', 'tot', 'cot'];
+    if (r && (r.factors.length !== 11 || r.factors.filter((f) => core.includes(f.key)).some((f) => f.all.n < 100))) problems.push(`prueba hacia atrás: factores sin observaciones (${r.factors.filter((f) => f.all.n < 100).map((f) => f.key)})`);
     if (r && (!r.models.v3?.all.n || !r.models.v2?.all.n || !r.models.v1?.all.n)) problems.push('prueba hacia atrás: faltan los modelos');
     console.log(`${problems.length ? '✗' : '✓'} bt: ${r?.pairs} pares, ${r?.from}…${r?.to}, IC v3 ${r?.models.v3?.all.ic?.toFixed(3)}`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
+  if (id === 'cot') {
+    const fx = p.rows?.filter((r) => r.group === 'fx' && r.pct != null) || [];
+    if (p.rows?.length !== 14 || p.rows.some((r) => r.error)) problems.push(`COT: ${p.rows?.length} mercados o con error`);
+    if (fx.length !== 6 || fx.some((r) => r.z == null || r.pctile == null || r.spark.length < 52 || r.am == null)) problems.push('COT: monedas sin z, percentil, historia o asset managers');
+    console.log(`${problems.length ? '✗' : '✓'} cot: ${p.rows?.length} mercados al ${p.asOf}`);
     problems.forEach((x) => console.log('    ' + x));
     fails += problems.length;
     continue;

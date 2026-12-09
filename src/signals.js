@@ -60,6 +60,8 @@ export function pairSignals(A, B, pair, extra = {}) {
     `DXY ${pct(raw.dxy)}% en 3 meses; ${raw.em > 0 ? `${A.name} es emergente` : `${B.name} es emergente`}: después de una suba del dólar, los emergentes tendieron a recuperarse`);
   if (ms.embi != null) add('embi', 'Riesgo soberano: EMBI en 3 meses (en contra)', ms.embi,
     `${A.name} ${pct(raw.embiA)} pb · ${B.name} ${pct(raw.embiB)} pb: el que más bajó su spread tendió a rendir menos después`);
+  if (ms.cot != null) add('cot', 'Posicionamiento especulativo en la moneda (CFTC, informativo, en contra)', ms.cot,
+    `z del neto de los fondos apalancados (3 años): ${A.name} ${fmtNum(raw.cotA, 2)} · ${B.name} ${fmtNum(raw.cotB, 2)}; la moneda más cargada a la compra tendió a rendir menos, pero no mejora el modelo en las dos mitades`);
   if (ms.tot != null) add('tot', 'Términos de intercambio (3 meses, informativo)', ms.tot, `${A.name} ${pct(raw.totA)}% · ${B.name} ${pct(raw.totB)}% (commodities × exposición)`);
   // Crecimiento de ganancias implícito (MSCI): P/E actual / P/E forward − 1. Solo hay dato de hoy (sin historia): informativo.
   const g = (x) => (x?.pe > 0 && x?.peFwd > 0 ? (x.pe / x.peFwd - 1) * 100 : null);
