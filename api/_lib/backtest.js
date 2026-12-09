@@ -11,6 +11,7 @@ import { bis } from './bis.js';
 import { settle, clean } from './util.js';
 import { MODEL, MODEL_V1, MODEL_V2, combine } from '../../src/model.js';
 import { embi } from './sources/usd.js';
+import { cotHistory, cotZSeries, COT_MARKETS } from './cot.js';
 
 export const BT_ETF = { ar: 'ARGT', br: 'EWZ', us: 'EUSA', eu: 'EZU', mx: 'EWW', ca: 'EWC', co: 'COLO', cl: 'ECH', pe: 'EPU', jp: 'EWJ', in: 'INDA' };
 // Moneda: ticker de Yahoo y signo para "apreciación de la moneda local" (USDXXX sube = se deprecia; EURUSD y DXY al revés).
@@ -30,6 +31,7 @@ export const FACTORS = [
   { key: 'embi', label: 'Riesgo soberano: cambio del EMBI en 3 meses', w: 0 },
   { key: 'tot', label: 'Términos de intercambio (commodities × exposición, 3 meses)', w: 0 },
   { key: 'usd', label: 'Régimen del dólar (DXY 3 meses × emergente vs desarrollado)', w: 0 },
+  { key: 'cot', label: 'Posicionamiento especulativo en la moneda (COT, z 3 años), A − B', w: 0 },
 ];
 // Exposición aproximada a commodities (participación en exportaciones netas; negativo = importador neto). cu cobre, oil petróleo, soy soja, au oro.
 export const TOT_EXPOSURE = { cl: { cu: 0.5 }, pe: { cu: 0.3, au: 0.2 }, co: { oil: 0.35 }, br: { oil: 0.1, soy: 0.15 }, ar: { soy: 0.3 }, mx: { oil: 0.05 },
@@ -99,11 +101,16 @@ export async function loadBacktestData(only = null) {
     ...Object.fromEntries(ids.map((id) => [`cpi ${id}`, () => bis('WS_LONG_CPI', `M.${BT_BIS[id]}.771`, from)])),
     ...Object.fromEntries(ids.map((id) => [`pol ${id}`, () => bis('WS_CBPOL', `D.${BT_BIS[id]}`, from)])),
     ...Object.fromEntries(Object.entries(CMD_TICKERS).map(([k, t]) => [`cmd ${k}`, () => yahooSeries(t, '10y', { adjusted: false })])),
+    // COT de la CFTC: futuros de la moneda de cada país (en EE.UU., el índice dólar). Solo BR, MX, CA, EU, JP y US.
+    'CFTC COT monedas': () => {
+      const ms = COT_MARKETS.filter((m) => m.group === 'fx' && ids.includes(m.cid));
+      return ms.length ? cotHistory(from.toISOString().slice(0, 10), ms).then((H) => Object.fromEntries(ms.map((m) => [m.cid, cotZSeries(H[m.code] || [])]))) : Promise.resolve({});
+    },
     'EMBI (BCRD)': () => (ids.some((id) => ['ar', 'br', 'mx', 'co', 'cl', 'pe'].includes(id)) ? embi() : Promise.resolve({ series: {} })),
   }, errors);
   const E = d['EMBI (BCRD)']?.series || {};
   const cmd = Object.fromEntries(Object.keys(CMD_TICKERS).map((k) => [k, d[`cmd ${k}`] || []]));
-  const C = Object.fromEntries(ids.map((id) => [id, { px: d[`px ${id}`] || [], fx: d[`fx ${id}`] || [], pe: d[`pe ${id}`] || [], cpi: d[`cpi ${id}`] || [], pol: d[`pol ${id}`] || [], embi: E[id] || [] }]));
+  const C = Object.fromEntries(ids.map((id) => [id, { px: d[`px ${id}`] || [], fx: d[`fx ${id}`] || [], pe: d[`pe ${id}`] || [], cpi: d[`cpi ${id}`] || [], pol: d[`pol ${id}`] || [], embi: E[id] || [], cot: d['CFTC COT monedas']?.[id] || [] }]));
   C._cmd = cmd;
   C._dxy = d['fx us'] || [];
   return { C, errors };
@@ -170,7 +177,10 @@ export function buildObservations(C, { horizons = [13, 26], step = 1, latest = f
       const em = (EMERGING.has(a) ? 1 : 0) - (EMERGING.has(b) ? 1 : 0);
       const d0 = asOf(dxy, addDays(w, -91)), d1 = asOf(dxy, w);
       if (em && d0 && d1) o.s.usd = clamp((-em * (d1 / d0 - 1) * 100) / 5);
-      if (latest) o.raw = { realA: qa, realB: qb, embiA: ea, embiB: eb, totA: ta, totB: tb, em, dxy: d0 && d1 ? (d1 / d0 - 1) * 100 : null };
+      // Posicionamiento: z del neto especulativo en la moneda de A menos el de B (z ±2 → ±1; + = moneda de A más cargada a la compra).
+      const za = asOf(C[a].cot || [], w), zb = asOf(C[b].cot || [], w);
+      if (za != null && zb != null) o.s.cot = clamp((za - zb) / 2);
+      if (latest) o.raw = { cotA: za, cotB: zb, realA: qa, realB: qb, embiA: ea, embiB: eb, totA: ta, totB: tb, em, dxy: d0 && d1 ? (d1 / d0 - 1) * 100 : null };
       obs.push(o);
     }
   }

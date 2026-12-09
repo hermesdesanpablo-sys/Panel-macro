@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.32.0 — 2026-12-09 (Posicionamiento especulativo de la CFTC, COT)
+- **Nuevo endpoint `?c=cot`** (`api/_lib/cot.js`, caché 6 h): API pública de la CFTC (publicreporting.cftc.gov, sin clave). 14 mercados: monedas de
+  BR, MX, CA, EU, JP e índice dólar; Tesoro 2 y 10 años; S&P 500 y MSCI Emergentes (fondos apalancados, informe TFF) y petróleo, oro, cobre y soja
+  (managed money, informe Disaggregated). Neto en % del interés abierto, Δ 1 y 13 semanas, z y percentil de 3 años, 2 años de historia y asset managers.
+- **Agenda → "Posicionamiento (CFTC)"**: tabla por grupo, ⚑ cuando |z| ≥ 1,5.
+- **Prueba hacia atrás** (factor `cot` = z de la moneda de A − z de la de B; posiciones con fecha de publicación, 3 días después del martes):
+  - Solo 15 pares (los de BR, MX, CA, EU, JP, US). IC a 26 semanas −0,056 (2016–2021) / −0,114 (2021–2026): funciona **en contra**
+    (la moneda más cargada a la compra rindió menos) con el mismo signo en las dos mitades. A 13 semanas −0,009 / −0,083.
+  - Sobre la propia moneda (no el par) no hay señal: IC 0,00 a 26 semanas, cambia de signo entre mitades.
+  - Sumado a v3 (peso 10/15/20, en contra), en los 15 pares: IC sube en las dos mitades (0,195 → 0,205; 0,236 → 0,264 con peso 10) y los sesgos mejoran,
+    pero las señales fuertes de 2016–2021 empeoran (54% y +3,7% → 53% y +2,8%) mientras las de 2021–2026 mejoran mucho (67% y +8,0% → 74% y +9,8%).
+    No cumple la regla de mejorar en las dos mitades: queda **informativo** (peso 0) en Comparar, con el z de cada moneda.
+- Verificado: endpoint contra la API real (14 mercados, posiciones al 1-dic-2026, ~5 s); `npm test` OK (mock de la CFTC); `npm run build` OK.
+
 ## 0.31.2 — 2026-12-09 (Comparar: P/E de worldperatio controlado contra iShares; momentum con contexto de largo plazo)
 - **Control cruzado del P/E**: si el P/E actual de worldperatio difiere más de 30% del de iShares del mismo país, la valuación relativa del par
   no entra en la conclusión (se muestra como "datos no confiables", con el P/E relativo de iShares de hoy). Caso: EPU (Perú) en worldperatio

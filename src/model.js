@@ -11,6 +11,9 @@
 // - usd   DXY 3 meses × (emergente − desarrollado) (±5%)          peso 15: después de una suba del dólar, los emergentes se recuperaron
 // - embi  cambio del EMBI en 3 meses, solo América Latina (±100 pb) peso 15: el que más bajó su spread tendió a rendir menos después
 // - tot (términos de intercambio): sin señal → informativo.
+// cot (9-dic-2026): z del neto especulativo de la CFTC en la moneda, A − B (z ±2 → ±1), en contra. En los 15 pares con COT de los dos lados
+// (BR, MX, CA, EU, JP, US) el IC es negativo en las dos mitades (−0,06/−0,11 a 26 semanas), pero sumado al modelo (peso 10–20) empeora las
+// señales fuertes de 2016–2021 (54% → 52–53%, +3,7% → +2,6–2,8%) aunque mejora mucho las de 2021–2026 (67% → 74–76%): informativo.
 // Prueba (26 semanas): señales fuertes 55% (2016–2021) y 63% (2021–2026) de acierto, +2,5% y +5,4% en promedio; v2: 53%/56%, +1,9%/+2,5%.
 export const MODEL = {
   version: 'v3',
@@ -25,6 +28,7 @@ export const MODEL = {
     fx: { w: 0, sign: 1 },
     cpi: { w: 0, sign: 1 },
     tot: { w: 0, sign: 1 },
+    cot: { w: 0, sign: -1 },
   },
   strong: 0.45,
   tilt: 0.2,
