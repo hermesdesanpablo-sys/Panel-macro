@@ -440,6 +440,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   Triggered" a consultas automáticas) y FactSet Earnings Insight (P/E forward por sector solo como imagen).
 - Calidad de worldperatio (`wpeQuality` en val.js, `ETF_LAUNCH`): >10% de meses repetidos o ventana anterior al lanzamiento del ETF →
   "Baja calidad". Al 20-nov-2026 todas las series pasan a 5 años; a 10/20 años fallan muchas (sobre todo sectores).
+- P/E forward promedio de 20 años por sector: `SECTOR_PE_FWD_20Y` en Panels.jsx, cargado a mano de una tabla de Morgan Stanley Research (4-dic-2026)
+  que pasó Hermes. Sin fuente automática gratuita (etfdb.com bloquea con Cloudflare). Actualizar a mano cuando Hermes pase una tabla nueva.
 - worldperatio: `/sector/sp-500-<sector>` (base XLK, XLF…) e `/index/sp-500` (SPY), mismo formato que países.
 
 ## Acceso (usuarios)

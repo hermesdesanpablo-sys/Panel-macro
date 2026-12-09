@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.1 — 2026-12-09 (Sectores: P/E forward promedio de 20 años)
+- **Valuación → Sectores**, tabla de State Street: columna "Prom. 20 años" con el P/E forward de 12 meses promedio de 20 años de cada sector del
+  S&P 500 (Morgan Stanley & Co. Research, al 4-dic-2026; cargado a mano en `SECTOR_PE_FWD_20Y`, Panels.jsx) y, entre paréntesis, la diferencia del
+  P/E fwd actual contra ese promedio (rojo = más de 15% por encima, verde = más de 15% por debajo). XLC usa "Telecommunication Services".
+- Buscado sin éxito una historia automática del P/E forward por sector: etfdb.com (Cloudflare, 403), copias de la planilla de State Street en el
+  Internet Archive (esporádicas y el archivo no responde). La historia propia se arma con las fotos diarias de la rama `data`.
+
 ## 0.32.0 — 2026-12-09 (Posicionamiento especulativo de la CFTC, COT)
 - **Nuevo endpoint `?c=cot`** (`api/_lib/cot.js`, caché 6 h): API pública de la CFTC (publicreporting.cftc.gov, sin clave). 14 mercados: monedas de
   BR, MX, CA, EU, JP e índice dólar; Tesoro 2 y 10 años; S&P 500 y MSCI Emergentes (fondos apalancados, informe TFF) y petróleo, oro, cobre y soja

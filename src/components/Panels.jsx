@@ -968,6 +968,10 @@ function ScoreBadge({ score, A, B }) {
 }
 
 /** Sectores de EE.UU. (SPDR): par, conclusión con el modelo s1, cobertura, prueba hacia atrás y matriz. */
+// Promedio de 20 años del P/E forward de 12 meses por sector del S&P 500 (Morgan Stanley & Co. Research, tabla "S&P 500 Sector Performance and
+// Valuation" al 4-dic-2026; cargado a mano: no hay fuente automática gratuita). XLC = "Telecommunication Services" en la tabla. Actualizar a mano.
+const SECTOR_PE_FWD_20Y = { asOf: '2026-12-04', source: 'Morgan Stanley & Co. Research', values: { SPY: 16.51, XLE: 14.05, XLB: 16.0, XLI: 17.24, XLY: 21.03, XLP: 18.12,
+  XLV: 15.16, XLF: 13.06, XLK: 18.82, XLC: 16.08, XLU: 16.17, XLRE: 16.46 } };
 const SECTOR_LIST = [['XLK', 'Tecnología'], ['XLC', 'Comunicaciones'], ['XLY', 'Consumo discrecional'], ['XLP', 'Consumo básico'], ['XLE', 'Energía'], ['XLF', 'Financiero'],
   ['XLV', 'Salud'], ['XLI', 'Industrial'], ['XLB', 'Materiales'], ['XLRE', 'Real estate'], ['XLU', 'Servicios públicos']].map(([id, name]) => ({ id, name }));
 function SectorCompare() {
@@ -1968,18 +1972,21 @@ function SectorVal({ data }) {
             <thead>
               <tr>
                 <th>Sector</th><th>ETF</th>
-                <th className="num">P/E fwd (FY1)</th><th className="num">P/B</th><th className="num">Crec. EPS 3-5a</th><th className="num">PEG</th>
+                <th className="num">P/E fwd (FY1)</th><th className="num" title="P/E forward de 12 meses promedio de 20 años (Morgan Stanley) y diferencia del P/E fwd actual contra ese promedio">Prom. 20 años</th><th className="num">P/B</th><th className="num">Crec. EPS 3-5a</th><th className="num">PEG</th>
                 <th className="num">Div. índice</th><th className="num">SEC 30d</th><th className="num">Holdings</th><th className="num">Cap. prom. (USD MM)</th>
               </tr>
             </thead>
-            <GroupBody list={rows} cols={10} refLabel="Referencia" render={(r) => {
+            <GroupBody list={rows} cols={11} refLabel="Referencia" render={(r) => {
               const P = r.ssga || {};
+              const avg = SECTOR_PE_FWD_20Y.values[r.ticker];
+              const prem = avg && P.peFwd != null ? (P.peFwd / avg - 1) * 100 : null;
               const peg = P.peFwd != null && P.epsGrowth > 0 ? P.peFwd / P.epsGrowth : null;
               return (
                 <tr key={r.cid}>
                   <td>{r.label}</td>
                   <td><a href={r.url} target="_blank" rel="noreferrer">{r.ticker}</a></td>
                   <td className="num"><b>{num(P.peFwd)}</b></td>
+                  <td className="num">{avg == null ? '—' : <>{num(avg)}{prem != null && <span className={`muted${Math.abs(prem) >= 15 ? ` ${pn(-prem)}` : ''}`}> ({prem > 0 ? '+' : ''}{fmtNum(prem, 0)}%)</span>}</>}</td>
                   <td className="num">{num(P.pb, 2)}</td>
                   <td className="num">{pctCell(P.epsGrowth)}</td>
                   <td className="num">{num(peg, 2)}</td>
@@ -1997,9 +2004,13 @@ function SectorVal({ data }) {
             State Street, planilla diaria de los SPDR al {fmtDate(S.ssgaAsOf)}. P/E FY1 = precio sobre ganancias estimadas del próximo año fiscal
             (promedio armónico ponderado de las acciones del fondo); crecimiento del EPS esperado a 3-5 años; PEG = P/E FY1 ÷ crecimiento esperado
             (cálculo propio); dividendo del índice; SEC 30d; capitalización promedio ponderada en miles de millones de USD. El P/E de 12 meses hacia
-            atrás está en la tabla de historia (worldperatio).
+            atrás está en la tabla de historia (worldperatio). <b>Prom. 20 años</b>: P/E forward de 12 meses promedio de 20 años de cada sector del S&amp;P 500
+            ({SECTOR_PE_FWD_20Y.source}, al {fmtDate(SECTOR_PE_FWD_20Y.asOf)}; cargado a mano) y, entre paréntesis, cuánto está el P/E fwd actual por encima o debajo.
+            No es exactamente comparable: el promedio es del índice sectorial del S&amp;P 500 con 12 meses hacia adelante; el P/E de State Street es del ETF
+            (índice Select Sector, con topes por acción) y del próximo año fiscal.
           </span>
           <Source source="State Street (SPDR)" url={S.sources?.ssga} />
+          <Source source={`${SECTOR_PE_FWD_20Y.source} (promedio 20 años)`} />
         </div>
       </section>
       <PeHistory rows={rows} label="Sector" refLabel="Referencia" defaultSel="XLK" />
