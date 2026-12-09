@@ -1,9 +1,10 @@
 // India: BIS (repo del RBI e IPC), FRED/OCDE (call, 3M interbancaria y bono 10Y, mensuales), encuesta SPF del RBI (expectativas),
 // FMI WEO (proyecciones) y Yahoo. El RBI no tiene API de series; la curva diaria de G-secs (CCIL/FBIL) tampoco: pendiente (p.ej. LSEG).
-import { settle, kpi, merge, thin, daysAgo, iso, upcoming, spreadSeries } from '../util.js';
+import { splice, settle, kpi, merge, thin, daysAgo, iso, upcoming, spreadSeries } from '../util.js';
 import { equityBlock, yahooSeries } from '../yahoo.js';
 import { agendaEvents } from '../calendar.js';
 import { bis, BIS_URL } from '../bis.js';
+import { oecdCpi, OECD_CPI_URL } from '../oecd.js';
 import { fred } from './us.js';
 import { weoOutlook } from './sust.js';
 import { weoKpi } from './pe.js';
@@ -22,6 +23,7 @@ export default async function india() {
     {
       'BIS repo RBI': () => bis('WS_CBPOL', 'D.IN', daysAgo(1100)),
       'BIS IPC India': () => bis('WS_LONG_CPI', 'M.IN.771', daysAgo(1200)),
+      'OCDE IPC India': () => oecdCpi('IND', iso(daysAgo(800)).slice(0, 7)),
       'FRED call India': () => fred(IN_FRED.call, daysAgo(1100)),
       'FRED 3M India': () => fred(IN_FRED.m3, daysAgo(1100)),
       'FRED 10Y India': () => fred(IN_FRED.y10, daysAgo(1100)),
@@ -44,7 +46,8 @@ export default async function india() {
   const repoSrc = mpc && repo !== bisRepo
     ? { source: `RBI, resolución del MPC del ${mpc.date} (historia: BIS WS_CBPOL D.IN)`, url: mpc.url }
     : { source: 'BIS WS_CBPOL (D.IN)', url: BIS_URL.cbpol };
-  const cpi = d['BIS IPC India'] || [];
+  const oecd = d['OCDE IPC India'] || [];
+  const cpi = splice(d['BIS IPC India'] || [], oecd);
   const call = d['FRED call India'] || [];
   const m3 = d['FRED 3M India'] || [];
   const y10 = d['FRED 10Y India'] || [];
@@ -74,7 +77,8 @@ export default async function india() {
     kpis: [
       kpi({ key: 'policy', group: 'policy', label: 'Repo RBI', series: repo, decimals: 2, changeDays: 365, ...repoSrc,
         note: mpc ? `Última decisión del MPC (${mpc.date}): ${mpc.move === 'mantiene' ? 'mantiene la repo en' : `${mpc.move} la repo a`} ${mpc.rate.toFixed(2)}%` : undefined }),
-      kpi({ key: 'cpi', group: 'inflation', label: 'IPC a/a', series: cpi, decimals: 1, changeDays: 365, note: 'Meta del RBI: 4% ± 2 pp', source: 'BIS WS_LONG_CPI (M.IN.771)', url: BIS_URL.cpi }),
+      kpi({ key: 'cpi', group: 'inflation', label: 'IPC a/a', series: cpi, decimals: 1, changeDays: 365, note: 'Meta del RBI: 4% ± 2 pp',
+        ...(oecd.length ? { source: 'OCDE (IPC del MOSPI, base 2024; historia: BIS)', url: OECD_CPI_URL } : { source: 'BIS WS_LONG_CPI (M.IN.771)', url: BIS_URL.cpi }) }),
       L ? kpi({ key: 'exp_cpi', group: 'expectations', label: 'IPC esperado a 12 meses (SPF del RBI)', series: S.cpi12, decimals: 1, ...spfSrc,
         note: `Mediana; IPC a/a del trimestre ${lastQ('cpi')} (año fiscal abr–mar), unos 12 meses adelante. Evolución por ronda.${waitNote}` })
         : weoKpi(W, 'Proyección del FMI (año fiscal abr–mar); la encuesta SPF del RBI no respondió'),

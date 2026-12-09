@@ -676,6 +676,9 @@ const CMP_ROWS = [
   { k: 'fx', label: 'Tipo de cambio' },
 ];
 
+// Filas con datos mensuales o de encuesta: la fecha se muestra como mes (el día 01 es convencional).
+const MONTHLY_ROWS = new Set(['cpi', 'exp_cpi', 'exp_rate']);
+
 /** Une dos series [{d,v}] en filas {d, a, b} ordenadas por fecha (huecos se conectan en el gráfico). */
 function joinAB(a = [], b = []) {
   const m = new Map();
@@ -1127,7 +1130,8 @@ function CountryCompare({ countries, a, b, setA, setB }) {
                 const pct = x?.unit === '%' && y?.unit === '%' && x.value != null && y.value != null;
                 const diff = pct ? (x.value - y.value) * 100 : null;
                 const cell = (k) => (k?.value == null ? <td className="num">—</td> : (
-                  <td className="num"><b>{fmtNum(k.value, k.decimals ?? 2)}{k.unit}</b><span className="sub">{k.label}</span></td>
+                  <td className="num" title={k.note || undefined}><b>{fmtNum(k.value, k.decimals ?? 2)}{k.unit}</b>
+                    <span className="sub">{k.label}{k.date ? ` · ${MONTHLY_ROWS.has(r.k) && k.date.endsWith('-01') ? fmtMonth(k.date) : fmtDate(k.date)}` : ''}</span></td>
                 ));
                 return (
                   <tr key={r.k}>

@@ -27,6 +27,20 @@ const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'o
 export const fmtMonthEs = (ym) => `${MESES[Number(ym.slice(5, 7)) - 1]}-${ym.slice(2, 4)}`;
 export const iso = (d) => d.toISOString().slice(0, 10);
 export const today = () => iso(new Date());
+/** Descarga binaria (PDF, CSV en otra codificación) como Buffer. */
+export async function getBuffer(url, { headers = {}, timeout = 30000 } = {}) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (macro-dashboard)', ...headers }, signal: AbortSignal.timeout(timeout) });
+  if (!r.ok) throw new Error(`HTTP ${r.status} en ${url.split('?')[0]}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+/** Empalma una serie de historia con otra más nueva: la historia hasta antes del primer punto de la nueva. */
+export function splice(history = [], fresh = []) {
+  if (!fresh.length) return history;
+  const f0 = fresh[0].d.slice(0, 7);
+  return [...history.filter((p) => p.d.slice(0, 7) < f0), ...fresh];
+}
+
 export function daysAgo(n) {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() - n);

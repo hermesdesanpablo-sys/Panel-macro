@@ -647,6 +647,28 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(sig.factors.find((x) => x.key === 'val').score < 0, 'la valuación relativa usa el P/E');
   console.log('✓ valuación relativa: z, calidad, P/E relativo, tendencia y caída por ganancias');
 }
+{
+  // Inflación: fuentes nacionales más nuevas que el BIS y nota del IPC de EE.UU. sin variación a 12 meses.
+  const { parseIneiText, parseIneiList } = await import('../api/_lib/inei.js');
+  const txt = 'en el presente mes varió en 1,08%, ... La tasa anual, correspondiente a los últimos doce meses, muestra una variación de 5,86% para el indicador Nacional y de 6,27% para el de Lima Metropolitana. Índice de Precios Noviembre Ene. - Nov.26 Dic.25 - Nov.26 Al Consumidor';
+  const ie = parseIneiText(txt.replace('en el presente mes', 'Lima Metropolitana, en el presente mes'));
+  assert.deepEqual(ie, { month: '2026-11', nacional: 5.86, lima: 6.27, limaM: 1.08 });
+  assert.equal(parseIneiText(txt.replace(/Nov\.26 Dic\.25 - Nov\.26/, 'Set.26 Oct.25 - Set.26')).month, '2026-09', 'setiembre');
+  assert.throws(() => parseIneiText('sin datos'), /doce meses/);
+  assert.match(parseIneiList('<a href="/institucion/inei/informes-publicaciones/1-tupa">x</a><a href="/institucion/inei/informes-publicaciones/88-informe-de-precios-n-12">y</a>'), /88-informe-de-precios/);
+  const { parseStatCpi } = await import('../api/_lib/sources/jp.js');
+  const jp = parseStatCpi('Group/Item,All items\n202509,100.078,1\n202510,100.708,1\n202609,102.228,1\n202610,103.052,1\n');
+  assert.deepEqual(jp.map((p) => p.d), ['2026-09-01', '2026-10-01']);
+  assert.ok(Math.abs(jp[1].v - 2.3275) < 1e-3, 'Japón oct-26 = 2,33%');
+  const { parseOecdCsv } = await import('../api/_lib/oecd.js');
+  assert.deepEqual(parseOecdCsv('A,TIME_PERIOD,OBS_VALUE\nX,2026-10,6.09\n'), [{ d: '2026-10-01', v: 6.09 }]);
+  const { splice } = await import('../api/_lib/util.js');
+  assert.deepEqual(splice([{ d: '2026-08-01', v: 1 }, { d: '2026-09-01', v: 2 }], [{ d: '2026-09-01', v: 3 }]).map((p) => p.v), [1, 3]);
+  const { cpiGapNote } = await import('../api/_lib/sources/us.js');
+  assert.match(cpiGapNote([{ d: '2026-10-01', v: 1 }], [{ d: '2026-09-01', v: 3 }]), /2026-10/);
+  assert.equal(cpiGapNote([{ d: '2026-10-01', v: 1 }], [{ d: '2026-10-01', v: 3 }]), undefined);
+  console.log('✓ inflación: INEI (Perú), Oficina de Estadística (Japón), OCDE (India) y nota del IPC de EE.UU.');
+}
 fs.writeFileSync(new URL('../src/mock-data.json', import.meta.url), JSON.stringify(out));
 if (fails) process.exit(1);
 console.log('OK – src/mock-data.json actualizado');
