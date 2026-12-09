@@ -189,6 +189,14 @@ export function wpeQuality(W) {
   return out;
 } // historia mensual para el gráfico: 20 años alcanzan para la ventana más larga
 
+/** P/E actual de iShares de un país (para controlar el de worldperatio). null si el país no tiene ETF de iShares. */
+export async function isharesPe(cid) {
+  const c = COUNTRIES.find((x) => x.cid === cid);
+  if (!c?.pid) return null;
+  const f = parseFundamentals(await getJson(`${BLK}/v2/get-product-data?${Q}&portfolioId=${c.pid}&component=fundamentalsAndRisk`, { timeout: 20000 }));
+  return f?.priceEarnings?.v > 0 ? { ticker: c.ticker, pe: f.priceEarnings.v, d: f.priceEarnings.d } : null;
+}
+
 export default async function valuation() {
   const errors = [];
   const tasks = {};

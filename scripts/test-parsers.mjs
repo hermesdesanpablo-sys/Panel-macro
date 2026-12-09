@@ -667,6 +667,20 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const { cpiGapNote } = await import('../api/_lib/sources/us.js');
   assert.match(cpiGapNote([{ d: '2026-10-01', v: 1 }], [{ d: '2026-09-01', v: 3 }]), /2026-10/);
   assert.equal(cpiGapNote([{ d: '2026-10-01', v: 1 }], [{ d: '2026-10-01', v: 3 }]), undefined);
+  const { crossCheckPe } = await import('../api/_lib/relval.js');
+  const rel = { peA: 23.1, peB: 8.05, etfA: 'INDA', etfB: 'EPU', win: { y3: { z: 2.6, ok: true }, y10: { z: 2.8, ok: true } } };
+  const cc = crossCheckPe(rel, { a: { ticker: 'INDA', pe: 24 }, b: { ticker: 'EPU', pe: 13.6 } });
+  assert.equal(cc.crossCheck.ok, false, 'EPU de worldperatio 41% abajo de iShares');
+  assert.equal(cc.win.y3.ok, false); assert.equal(cc.win.y10.ok, false);
+  assert.ok(Math.abs(cc.crossCheck.isharesRel - 24 / 13.6) < 1e-9);
+  assert.equal(crossCheckPe(rel, { a: { pe: 22 }, b: { pe: 8.5 } }).win.y3.ok, true, 'dentro del 30%: pasa');
+  assert.equal(crossCheckPe(rel, {}).win.y3.ok, true, 'sin iShares no se controla');
+  const { pairSignals } = await import('../src/signals.js');
+  const sg = pairSignals({ id: 'in', name: 'India', kpis: [] }, { id: 'pe', name: 'Perú', kpis: [] },
+    { pe: cc, win: { y5: { z: -1.48 } }, stats: { z: -1.48, chg13: 26.8 }, meanReversion: { stationary: false } });
+  const vf = sg.factors.find((x) => x.key === 'val');
+  assert.ok(vf.bad && vf.w === 0, 'P/E malo: informativo, fuera de la conclusión');
+  assert.match(sg.factors.find((x) => x.key === 'mom').detail, /largo plazo es al revés.*a favor de India/);
   console.log('✓ inflación: INEI (Perú), Oficina de Estadística (Japón), OCDE (India) y nota del IPC de EE.UU.');
 }
 fs.writeFileSync(new URL('../src/mock-data.json', import.meta.url), JSON.stringify(out));

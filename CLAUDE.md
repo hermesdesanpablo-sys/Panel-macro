@@ -400,6 +400,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - Cobertura (`hedgeRatio`): beta y cociente de volatilidades con rendimientos semanales de 2 años.
 - worldperatio (`cleanWorldPe`): descarta picos aislados (×2 contra la mediana de 3 meses antes y 3 después; últimos meses ×2,5 contra los 6 previos) y
   valores ≤ 0; si el P/E diario es anómalo usa el último mensual y recalcula el z de su tabla. El 7-dic-2026 publicó Brasil 0,26 y Perú 2,58.
+  Control cruzado (`crossCheckPe` en relval.js): P/E actual de worldperatio vs iShares (`isharesPe` en val.js); con más de 30% de diferencia la
+  valuación del par no entra en la conclusión (EPU: worldperatio ~8 desde sep-2026 vs iShares 13,6).
   No hay otra fuente gratuita con historia de P/E por país/sector: la propia se arma guardando fotos diarias (pendiente 6).
 
 ### Notas de Comparar – Sectores de EE.UU.

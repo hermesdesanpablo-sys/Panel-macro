@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.31.2 — 2026-12-09 (Comparar: P/E de worldperatio controlado contra iShares; momentum con contexto de largo plazo)
+- **Control cruzado del P/E**: si el P/E actual de worldperatio difiere más de 30% del de iShares del mismo país, la valuación relativa del par
+  no entra en la conclusión (se muestra como "datos no confiables", con el P/E relativo de iShares de hoy). Caso: EPU (Perú) en worldperatio
+  cae a ~8 desde sep-2026 contra 13,6 de iShares y 13,2 de MSCI; India/Perú daba "+100 a Perú" por un z de 2,6 que no era real
+  (con iShares el P/E relativo es 1,76, en su media histórica). Mismo control en la matriz de pares.
+- **Momentum**: el detalle aclara quién le ganó a quién en 13 semanas y, si el largo plazo (z del cociente a 5 años) va al revés, lo dice.
+- **Escala de los puntajes**: nota que explica que ±100 es el tope de la escala de cada señal, no la distancia a la media.
+
 ## 0.31.1 — 2026-12-09 (Inflación y expectativas al día y comparables)
 - **Perú**: IPC de noviembre del INEI (Lima 6,27%; antes mostraba 5,25% de octubre, por el atraso del BIS). La "inflación esperada" ya no usa la
   proyección del FMI para dic-2027 (2,2%, de octubre): no es una encuesta a 12 meses y no tenía sentido contra una inflación de 6,3%. Queda n/d hasta
