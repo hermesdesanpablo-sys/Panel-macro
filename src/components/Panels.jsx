@@ -778,6 +778,8 @@ function PairAnalysis({ A, B }) {
                 {peW ? <> · la conclusión usa {peW.years} años</> : <b className="warn-txt"> · ninguna ventana pasa el control de calidad: no entra en la conclusión</b>}
               </div>
               {pe.anomalyNotes?.length > 0 && <div className="ratio-z warn-txt">{pe.anomalyNotes.join('. ')}.</div>}
+              {pe.crossCheck?.issues?.length > 0 && <div className="ratio-z warn-txt">Control contra iShares: {pe.crossCheck.issues.join('; ')}. La serie de worldperatio no es confiable para este par
+                {pe.crossCheck.isharesRel ? ` (P/E relativo con iShares hoy: ${fmtNum(pe.crossCheck.isharesRel, 2)})` : ''}.</div>}
               <PeBandChart data={pe.series.filter((p) => p.d >= `${Number(pe.series.at(-1).d.slice(0, 4)) - (peW?.years || 10)}${pe.series.at(-1).d.slice(4)}`).map((p) => ({ d: p.d, pe: p.v }))}
                 stats={peW ? { avg: peW.mean, sd: peW.sd } : null} height={240} title="P/E relativo" decimals={2} />
               <div className="card-foot">
@@ -803,9 +805,9 @@ function PairAnalysis({ A, B }) {
           <tbody>
             {sig.factors.map((x) => (
               <tr key={x.key} className={x.w ? '' : 'sig-info'}>
-                <td className="name">{x.label}</td>
+                <td className={`name${x.bad ? ' warn-txt' : ''}`}>{x.label}</td>
                 <td>{x.detail}</td>
-                <td><ScoreBadge score={x.score} A={A} B={B} /></td>
+                <td>{x.bad ? '—' : <ScoreBadge score={x.score} A={A} B={B} />}</td>
                 <td className="num">{x.w ? `${x.w}%` : 'informativo'}</td>
               </tr>
             ))}
@@ -818,6 +820,7 @@ function PairAnalysis({ A, B }) {
           {pair?.meanReversion && !pair.meanReversion.stationary && <li>El cociente de 5 años no pasa la prueba de reversión a la media (ADF): en la prueba hacia atrás, el z del precio solo anticipó rendimientos en los pares que sí la pasan. Por eso hoy la reversión no pesa.</li>}
           {sig.verdict.kind === 'strong' && <li>Señal contundente: puntaje de al menos ±45 y casi todas las señales con peso en el mismo sentido. En la prueba hacia atrás, estas señales acertaron más de la mitad de las veces (ver abajo).</li>}
           {sig.verdict.kind !== 'strong' && <li>Para recomendar long/short hace falta un puntaje de al menos ±45 con casi todas las señales con peso en el mismo sentido; hoy no se cumple.</li>}
+          <li>El puntaje de cada señal va de −100 a +100 según su propia escala (z del P/E o del precio: z ±2 = ±100; momentum: ±10% en 13 semanas = ±100; tasas: ±75 pb = ±100). ±100 quiere decir que la señal está al tope, no que el cociente esté a esa distancia de su media.</li>
           <li>Modelo calibrado con datos públicos (ver la prueba hacia atrás); no es una recomendación de inversión. No incluye riesgo político ni liquidez.</li>
         </ul>
       </section>

@@ -5,8 +5,8 @@
 // el máximo del cociente.
 import { yahooSeries } from '../yahoo.js';
 import { worldPe } from '../worldpe.js';
-import { COUNTRIES as VAL_COUNTRIES } from './val.js';
-import { zStats, relativePe, trendOf } from '../relval.js';
+import { COUNTRIES as VAL_COUNTRIES, isharesPe } from './val.js';
+import { zStats, relativePe, trendOf, crossCheckPe } from '../relval.js';
 import { settle } from '../util.js';
 import { hedgeRatio, meanReversion, loadBacktestData, buildObservations } from '../backtest.js';
 
@@ -71,6 +71,9 @@ export default async function pair(params = {}) {
     [`Yahoo ${MSCI_ETF[b]}`]: () => yahooSeries(MSCI_ETF[b], '10y'),
     [`worldperatio ${a}`]: () => worldPe(WPE_SLUG[a]),
     [`worldperatio ${b}`]: () => worldPe(WPE_SLUG[b]),
+    // Control del P/E de worldperatio contra iShares (worldperatio a veces publica series con saltos de nivel, p.ej. EPU desde sep-2026).
+    [`iShares P/E ${a}`]: () => isharesPe(a),
+    [`iShares P/E ${b}`]: () => isharesPe(b),
     // Factores del modelo con los mismos cálculos que la prueba hacia atrás (tasa real, dólar, EMBI, términos de intercambio), semana actual.
     'Factores macro del modelo (BIS, EMBI, Yahoo)': async () => {
       // loadBacktestData conserva el orden [a, b], así el par sale como A/B.
@@ -88,7 +91,7 @@ export default async function pair(params = {}) {
   return {
     id: 'pair', a, b, tickers: { a: MSCI_ETF[a], b: MSCI_ETF[b] },
     candles: candles.map(({ d: w, o, h, l, c }) => ({ d: w, o, h, l, c })), ...priceRatioBlock(candles),
-    pe: wa && wb ? relativePe(wa, wb) : null,
+    pe: wa && wb ? crossCheckPe(relativePe(wa, wb), { a: d[`iShares P/E ${a}`], b: d[`iShares P/E ${b}`] }) : null,
     // Cobertura con rendimientos semanales de 2 años; reversión a la media del cociente semanal de 5 años (ADF y vida media).
     hedge: hedgeRatio(sa, sb, 104),
     meanReversion: meanReversion(candles.slice(-261).map((c) => c.c)),
@@ -105,6 +108,7 @@ export async function pairs() {
   const d = await settle(Object.fromEntries([
     ...ids.map((id) => [`Yahoo ${MSCI_ETF[id]}`, () => yahooSeries(MSCI_ETF[id], '10y')]),
     ...ids.filter((id) => WPE_SLUG[id]).map((id) => [`worldperatio ${id}`, () => worldPe(WPE_SLUG[id])]),
+    ...ids.map((id) => [`iShares P/E ${id}`, () => isharesPe(id)]),
   ]), errors);
   const cells = [];
   for (const a of ids) {
@@ -113,9 +117,9 @@ export async function pairs() {
       const sa = d[`Yahoo ${MSCI_ETF[a]}`], sb = d[`Yahoo ${MSCI_ETF[b]}`];
       const px = sa && sb ? zStats(weeklyCandles(ratioSeries(sa, sb)).map((c) => ({ d: c.d, v: c.c })), 5) : null;
       const wa = d[`worldperatio ${a}`], wb = d[`worldperatio ${b}`];
-      const pe = wa && wb ? relativePe(wa, wb) : null;
+      const pe = wa && wb ? crossCheckPe(relativePe(wa, wb), { a: d[`iShares P/E ${a}`], b: d[`iShares P/E ${b}`] }) : null;
       const peWin = pe && ([pe.win.y10, pe.win.y3].find((w) => w?.ok) || null);
-      cells.push({ a, b, zPrice: px?.z ?? null, zPe: peWin?.z ?? null, peYears: peWin?.years ?? null, peRel: pe?.last ?? null });
+      cells.push({ a, b, zPrice: px?.z ?? null, zPe: peWin?.z ?? null, peYears: peWin?.years ?? null, peRel: pe?.last ?? null, peBad: pe?.crossCheck?.ok === false || undefined });
     }
   }
   return { id: 'pairs', countries: ids, cells, source: 'Yahoo Finance (con dividendos) y worldperatio; cálculo propio', errors };

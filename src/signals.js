@@ -26,6 +26,13 @@ export function pairSignals(A, B, pair, extra = {}) {
   const peW = pair?.pe && [pair.pe.win?.y10, pair.pe.win?.y3].find((w) => w?.ok);
   if (peW) add('val', `Valuación relativa (P/E ${A.name}/${B.name} vs ${peW.years} años)`, clamp(-peW.z / 2),
     `P/E relativo ${fmtNum(pair.pe.last, 2)} vs media ${fmtNum(peW.mean, 2)}: z = ${fmtNum(peW.z, 2)} (percentil ${fmtNum(peW.pctile, 0)})`);
+  else if (pair?.pe) {
+    // Datos de P/E malos (control contra iShares o de calidad de la serie): se muestra, pero no entra en la conclusión.
+    const cc = pair.pe.crossCheck;
+    f.push({ key: 'val', label: 'Valuación relativa (P/E): datos no confiables, fuera de la conclusión', w: 0, score: 0, info: true, bad: true,
+      detail: cc?.issues?.length ? `${cc.issues.join('; ')}${cc.isharesRel ? `. P/E relativo con iShares hoy: ${fmtNum(cc.isharesRel, 2)} (sin historia para compararlo)` : ''}`
+        : 'Ninguna ventana de la serie de worldperatio pasa el control de calidad (meses repetidos o anteriores al lanzamiento del ETF)' });
+  }
   const px = pair?.win?.y5 || pair?.stats;
   const mr = pair?.meanReversion;
   if (px) {
@@ -35,7 +42,11 @@ export function pairSignals(A, B, pair, extra = {}) {
   }
   if (pair?.stats) {
     const s = pair.stats;
-    add('mom', 'Momentum del cociente (13 semanas, en contra)', clamp(s.chg13 / 10), `${s.chg13 > 0 ? '+' : ''}${fmtNum(s.chg13, 1)}%: históricamente, el que más sube después rinde menos`);
+    // El momentum mira solo 13 semanas; el largo plazo (z del cociente a 5 años) puede ir en sentido contrario: se aclara en el detalle.
+    const up = s.chg13 > 0 ? A : B, dn = s.chg13 > 0 ? B : A;
+    const lt = px && Math.abs(px.z) >= 0.5 ? ` En el largo plazo es al revés: el cociente está ${px.z < 0 ? 'debajo' : 'encima'} de su media de 5 años (z ${fmtNum(px.z, 2)}), a favor de ${px.z < 0 ? A.name : B.name} por reversión${mr?.stationary ? '' : ' (no cuenta: no pasa la prueba de reversión)'}.` : '';
+    add('mom', 'Momentum del cociente (13 semanas, en contra)', clamp(s.chg13 / 10),
+      `${up.name} le ganó a ${dn.name} ${fmtNum(Math.abs(s.chg13), 1)}% en 13 semanas; históricamente el que más sube después rinde menos, por eso favorece a ${dn.name}${Math.abs(s.chg13) >= 10 ? ' (puntaje al tope: ±10% o más ya es ±100)' : ''}.${px && Math.sign(-px.z) !== Math.sign(-s.chg13) ? lt : ''}`);
   }
   const ra = k(A, 'policy'), rb = k(B, 'policy');
   if (ra != null && rb != null) add('rates', 'Tendencia de la tasa de política (3 meses, en contra)', clamp((rb - ra) / 75),

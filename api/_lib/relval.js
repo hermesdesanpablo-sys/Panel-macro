@@ -49,6 +49,29 @@ export function relativePe(Wa, Wb) {
   return { series, last: series.at(-1)?.v ?? null, peA: Wa.pe, peB: Wb.pe, etfA: Wa.etf, etfB: Wb.etf, date: Wa.date, win, anomalyNotes: notes };
 }
 
+// Si el P/E actual de worldperatio difiere más que esto del de iShares (mismo país), su serie no es confiable.
+export const PE_CROSS_MAX = 0.3;
+
+/** Control cruzado del P/E de worldperatio contra iShares: si alguno de los dos países no pasa, ninguna ventana entra en la conclusión.
+ *  `ish` = { a: {ticker, pe}, b: {...} } (null si no hay ETF de iShares para ese país: no se controla). */
+export function crossCheckPe(rel, ish = {}) {
+  if (!rel) return rel;
+  const check = {};
+  const issues = [];
+  for (const [side, w] of [['a', rel.peA], ['b', rel.peB]]) {
+    const i = ish[side];
+    if (!i?.pe || !(w > 0)) { check[side] = null; continue; }
+    const dev = w / i.pe - 1;
+    check[side] = { wpe: w, ishares: i.pe, ticker: i.ticker, dev, ok: Math.abs(dev) <= PE_CROSS_MAX };
+    if (!check[side].ok) issues.push(`${rel[side === 'a' ? 'etfA' : 'etfB']}: worldperatio da P/E ${w.toFixed(1)} e iShares ${i.pe.toFixed(1)} (${dev > 0 ? '+' : ''}${Math.round(dev * 100)}%)`);
+  }
+  const ok = !issues.length;
+  const win = Object.fromEntries(Object.entries(rel.win || {}).map(([k, w]) => [k, w && { ...w, ok: w.ok && ok }]));
+  // P/E relativo actual con iShares (sin historia: solo referencia).
+  const isharesRel = ish.a?.pe && ish.b?.pe ? ish.a.pe / ish.b.pe : null;
+  return { ...rel, win, crossCheck: { ok, check, issues, isharesRel } };
+}
+
 /** Tendencia del cociente: regresión del logaritmo contra el tiempo (10 años). Con R² alto, la reversión a la media es dudosa. */
 export function trendOf(series, years = 10) {
   const lastD = series.at(-1)?.d;
