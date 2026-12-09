@@ -75,6 +75,13 @@ async function fredCalendar() {
   return ok.flatMap((r) => r.value).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
 
+/** Si el índice tiene un mes más nuevo que la variación a/a (p.ej. oct-2026: falta oct-2025 por el cierre del gobierno), lo avisa. */
+export function cpiGapNote(index = [], yoy = []) {
+  const li = index.at(-1)?.d, ly = yoy.at(-1)?.d;
+  if (!li || !ly || li <= ly) return undefined;
+  return `El índice de ${li.slice(0, 7)} ya salió, pero no hay variación a 12 meses: falta el índice de un año antes (el BLS no relevó oct-2025 por el cierre del gobierno)`;
+}
+
 export default async function unitedStates() {
   const errors = [];
   const from3y = daysAgo(1200);
@@ -89,6 +96,7 @@ export default async function unitedStates() {
       'FRED DGS2': () => fred('DGS2', daysAgo(400)),
       'FRED DGS10': () => fred('DGS10', daysAgo(400)),
       'FRED T5YIE': () => fred('T5YIE', daysAgo(400)),
+      'FRED EXPINF1YR': () => fred('EXPINF1YR', daysAgo(800)),
       'FRED UNRATE': () => fred('UNRATE', daysAgo(800)),
       'Yahoo DXY': () => yahooSeries('DX-Y.NYB'),
       'Yahoo futuros ZQ': () => fedFundsStrip(14),
@@ -141,7 +149,7 @@ export default async function unitedStates() {
         note: last(lower) ? `Rango ${last(lower).v.toFixed(2)}–${last(upper)?.v.toFixed(2)}%` : undefined,
       },
       kpi({ key: 'effr', group: 'policy', label: 'EFFR', series: d['FRED EFFR'] || [], ...src('EFFR') }),
-      kpi({ key: 'cpi', group: 'inflation', label: 'CPI a/a', series: cpi, changeDays: 365, source: 'FRED CPIAUCSL (calc. a/a)', url: fredUrl('CPIAUCSL') }),
+      kpi({ key: 'cpi', group: 'inflation', label: 'CPI a/a', series: cpi, changeDays: 365, source: 'FRED CPIAUCSL (calc. a/a)', url: fredUrl('CPIAUCSL'), note: cpiGapNote(d['FRED CPIAUCSL'], cpi) }),
       kpi({ key: 'core', group: 'inflation', label: 'Core CPI a/a', series: core, source: 'FRED CPILFESL (calc. a/a)', url: fredUrl('CPILFESL') }),
       kpi({ key: 'pce', group: 'inflation', label: 'Core PCE a/a', series: corePce, source: 'FRED PCEPILFE (calc. a/a)', url: fredUrl('PCEPILFE') }),
       kpi({
@@ -150,7 +158,9 @@ export default async function unitedStates() {
         series: zq12?.series || [], decimals: 3,
         source: zq12 ? `Yahoo ${zq12.ticker} (100 − precio)` : 'Yahoo ZQ', url: 'https://www.cmegroup.com/markets/interest-rates/stirs/30-day-federal-fund.html',
       }),
-      kpi({ key: 'exp_cpi', group: 'expectations', label: 'Breakeven 5Y', series: d['FRED T5YIE'] || [], ...src('T5YIE') }),
+      kpi({ key: 'exp_cpi', group: 'expectations', label: 'Inflación esperada 1 año (Fed de Cleveland)', series: d['FRED EXPINF1YR'] || [], ...src('EXPINF1YR'),
+        note: 'Modelo de la Fed de Cleveland con encuestas, swaps de inflación y bonos del Tesoro; horizonte de 12 meses' }),
+      kpi({ key: 'be5', group: 'expectations', label: 'Breakeven 5Y', series: d['FRED T5YIE'] || [], ...src('T5YIE') }),
       kpi({ key: 'y2', group: 'market', label: 'UST 2Y', series: y2, changeDays: 30, ...src('DGS2') }),
       kpi({ key: 'y10', group: 'market', label: 'UST 10Y', series: y10, changeDays: 30, ...src('DGS10') }),
       kpi({ key: 'fx', group: 'fx', label: 'DXY', series: dxy, unit: '', decimals: 2, changeDays: 365, source: 'Yahoo DX-Y.NYB', url: 'https://finance.yahoo.com/quote/DX-Y.NYB' }),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.31.1 — 2026-12-09 (Inflación y expectativas al día y comparables)
+- **Perú**: IPC de noviembre del INEI (Lima 6,27%; antes mostraba 5,25% de octubre, por el atraso del BIS). La "inflación esperada" ya no usa la
+  proyección del FMI para dic-2027 (2,2%, de octubre): no es una encuesta a 12 meses y no tenía sentido contra una inflación de 6,3%. Queda n/d hasta
+  tener la encuesta del BCRP; el FMI se muestra aparte.
+- **Japón**: IPC oficial de la Oficina de Estadística (oct-26: 2,3%; antes sep-26 del BIS). **India**: IPC de la OCDE con el dato del MOSPI (oct-26: 6,09%; antes sep-26).
+- **EE.UU.**: inflación esperada a 1 año de la Fed de Cleveland en lugar del breakeven a 5 años (que queda como dato aparte). Nota en el IPC: oct-26 no tiene
+  variación a 12 meses porque el BLS no relevó oct-25.
+- **Eurozona**: inflación esperada del SPF para el año próximo (2027: 2,63%) en lugar de la de largo plazo (2,02%, que queda aparte).
+- **Comparar**: cada valor muestra su fecha (mes en inflación y expectativas) y la nota de la fuente al pasar el mouse.
+- Verificado: con datos reales (EE.UU., Eurozona, Perú, Japón, India); `npm test` OK (lectores nuevos con pruebas propias); `npm run build` OK.
+
 ## 0.31.0 — 2026-12-07 (Solapas más livianas)
 - **Mundo**: las 9 tablas de rendimiento pasan a una sola tarjeta con selector de grupo (alto de la página 7.678 → 4.147 px).
 - **Países**: se sacan los chips de variación de las tarjetas KPI (repetían la tabla de Dinámica).

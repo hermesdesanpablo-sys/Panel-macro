@@ -1,5 +1,5 @@
 // Japón: Banco de Japón (API de series, sin clave) + Ministerio de Finanzas (curva JGB) + BIS (IPC) + Yahoo.
-import { getJson, getText, clean, iso, daysAgo, settle, kpi, merge, thin, last, upcoming, spreadSeries } from '../util.js';
+import { getJson, getText, getBuffer, splice, yoyFromIndex, clean, iso, daysAgo, settle, kpi, merge, thin, last, upcoming, spreadSeries } from '../util.js';
 import { equityBlock, yahooSeries } from '../yahoo.js';
 import { agendaEvents } from '../calendar.js';
 
@@ -16,6 +16,19 @@ const MOF_URL = 'https://www.mof.go.jp/english/policy/jgbs/reference/interest_ra
 // IPC a/a: el BIS lo republica mensual (la OCDE y FRED dejaron de publicar el IPC de Japón en 2022).
 const BIS_CPI = 'https://stats.bis.org/api/v2/data/dataflow/BIS/WS_LONG_CPI/1.0/M.JP.771';
 const BIS_URL = 'https://data.bis.org/topics/CPI';
+// IPC oficial (Oficina de Estadística, base 2025, nacional, mensual desde ene-2025; Shift-JIS). Sale ~3 semanas después del mes;
+// el BIS lo republica con un mes más de atraso. Link tomado de https://www.stat.go.jp/data/cpi/1.htm.
+export const STAT_CPI = 'https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv';
+const STAT_URL = 'https://www.stat.go.jp/english/data/cpi/index.htm';
+
+/** Índice general (columna "All items") del CSV de la Oficina de Estadística → IPC a/a. */
+export function parseStatCpi(text) {
+  const rows = text.split(/\r?\n/).map((l) => l.split(','));
+  const idx = [];
+  for (const r of rows) if (/^\d{6}$/.test(r[0]) && Number.isFinite(parseFloat(r[1]))) idx.push({ d: `${r[0].slice(0, 4)}-${r[0].slice(4, 6)}-01`, v: parseFloat(r[1]) });
+  if (!idx.length) throw new Error('IPC de Japón: CSV sin filas de meses');
+  return clean(yoyFromIndex(idx));
+}
 
 /** Fechas BoJ: diaria 20261116, mensual 202610, trimestral 202603 (= 3er trimestre). */
 function bojDate(x, freq) {
@@ -77,6 +90,7 @@ export default async function japan() {
       'BoJ call O/N': () => boj(BOJ.call, daysAgo(1100)),
       'BoJ Tankan inflación esperada': () => boj(BOJ.tankan, daysAgo(1500)),
       'MOF curva JGB': () => jgb(daysAgo(400)),
+      'Estadística IPC Japón': async () => parseStatCpi(new TextDecoder('shift_jis').decode(await getBuffer(STAT_CPI))),
       'BIS IPC Japón': async () => parseBisCsv(await getText(`${BIS_CPI}?startPeriod=${iso(daysAgo(1200)).slice(0, 7)}&format=csv`, { timeout: 25000 })),
       'Yahoo USDJPY': () => yahooSeries('JPY=X'),
       'Yahoo EWJ/^N225': () => equityBlock('EWJ', 'iShares MSCI Japan (EWJ, USD)', '^N225', 'Nikkei 225'),
@@ -85,7 +99,8 @@ export default async function japan() {
   );
   const call = d['BoJ call O/N'] || [];
   const curve = d['MOF curva JGB'] || { y1: [], y2: [], y5: [], y10: [], y30: [] };
-  const cpi = d['BIS IPC Japón'] || [];
+  const statCpi = d['Estadística IPC Japón'] || [];
+  const cpi = splice(d['BIS IPC Japón'] || [], statCpi);
   const tankan = d['BoJ Tankan inflación esperada'] || [];
   const fx = d['Yahoo USDJPY'] || [];
   const slope = spreadSeries(curve.y2, call);
@@ -100,7 +115,8 @@ export default async function japan() {
     currency: 'JPY',
     kpis: [
       kpi({ key: 'policy', group: 'policy', label: 'Call O/N (tasa de política)', series: call, decimals: 3, changeDays: 365, note: 'Tasa call sin garantía: el BoJ fija su meta sobre esta tasa', ...bojSrc(BOJ.call[1]) }),
-      kpi({ key: 'cpi', group: 'inflation', label: 'IPC a/a', series: cpi, decimals: 1, changeDays: 365, source: 'BIS WS_LONG_CPI (M.JP.771)', url: BIS_URL }),
+      kpi({ key: 'cpi', group: 'inflation', label: 'IPC a/a', series: cpi, decimals: 1, changeDays: 365,
+        ...(statCpi.length ? { source: 'Oficina de Estadística de Japón (IPC base 2025; historia: BIS)', url: STAT_URL } : { source: 'BIS WS_LONG_CPI (M.JP.771)', url: BIS_URL }) }),
       kpi({ key: 'exp_cpi', group: 'expectations', label: 'Inflación esperada 1a (Tankan)', series: tankan, decimals: 1, note: 'Promedio de empresas, todas las industrias', ...bojSrc('Tankan') }),
       kpi({ key: 'exp_rate', group: 'expectations', label: 'JGB 2Y − call', series: slope, note: 'Proxy: >0 el mercado descuenta subas; <0, bajas', source: 'Cálculo propio (MOF + BoJ)', url: MOF_URL }),
       kpi({ key: 'y2', group: 'market', label: 'JGB 2Y', series: curve.y2, decimals: 3, changeDays: 30, ...mof('2Y') }),

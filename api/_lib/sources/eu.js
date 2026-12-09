@@ -69,6 +69,19 @@ async function ecbLast(flowKey, n = 1) {
   return parseEcbCsv(t);
 }
 
+/** SPF: inflación esperada para el año calendario siguiente al de cada encuesta (en el 4T26, la de 2027). Horizonte comparable con las
+ *  encuestas de 12 meses de otros países; la de largo plazo queda aparte. */
+export async function spfNextYear(from) {
+  const y0 = new Date().getUTCFullYear();
+  const years = [y0 - 2, y0 - 1, y0, y0 + 1];
+  const all = await Promise.all(years.map((y) => ecb(`SPF/Q.U2.HICP.POINT.${y}.Q.AVG`, from).then((s) => ({ y, s })).catch(() => ({ y, s: [] }))));
+  const out = [];
+  for (const { y, s } of all) for (const p of s) if (Number(p.d.slice(0, 4)) === y - 1) out.push({ ...p, horizon: y });
+  out.sort((a, b) => (a.d < b.d ? -1 : 1));
+  if (!out.length) throw new Error('SPF sin pronóstico del año siguiente');
+  return out;
+}
+
 export default async function eurozone() {
   const errors = [];
   const S = ECB_SERIES;
@@ -83,6 +96,7 @@ export default async function eurozone() {
       'BCE curva 10Y': () => ecb(S.y10, daysAgo(400)),
       'BCE desempleo': () => ecb(S.unemp, daysAgo(800)),
       'BCE SPF largo plazo': () => ecb(S.spfLT, daysAgo(1100)),
+      'BCE SPF año próximo': () => spfNextYear(daysAgo(1100)),
       'BCE forward 1Y (historia)': () => ecb(FWD.find((f) => f.label === '1Y').key, daysAgo(400)),
       'BCE forwards AAA': async () => {
         const res = await Promise.all(FWD.map((f) => ecbLast(f.key, 1).then((s) => ({ label: f.label, rate: last(s)?.v, date: last(s)?.d })).catch(() => null)));
@@ -118,7 +132,14 @@ export default async function eurozone() {
       kpi({ key: 'cpi', group: 'inflation', label: 'HICP a/a', series: hicp, changeDays: 365, ...src(S.hicp) }),
       kpi({ key: 'core', group: 'inflation', label: 'HICP core a/a', series: core, ...src(S.core) }),
       kpi({ key: 'exp_rate', group: 'expectations', label: 'Forward 1Y curva AAA', series: fwd1y, decimals: 3, note: 'Proxy de tasa esperada a 1 año (incluye prima por plazo)', source: 'BCE YC IF_1Y', url: 'https://data.ecb.europa.eu/data/datasets/YC' }),
-      kpi({ key: 'exp_cpi', group: 'expectations', label: 'Infl. esperada LP (SPF)', series: spf || [], ...src(S.spfLT) }),
+      (() => {
+        const nx = d['BCE SPF año próximo'] || [];
+        const h = last(nx)?.horizon;
+        return kpi({ key: 'exp_cpi', group: 'expectations', label: h ? `Infl. esperada ${h} (SPF)` : 'Infl. esperada año próximo (SPF)', series: nx,
+          note: 'Encuesta de pronosticadores profesionales del BCE: HICP del año calendario siguiente al de cada encuesta (promedio)',
+          source: 'BCE SPF.Q.U2.HICP.POINT.<año>.Q.AVG', url: 'https://data.ecb.europa.eu/data/datasets/SPF' });
+      })(),
+      kpi({ key: 'exp_cpi_lt', group: 'expectations', label: 'Infl. esperada LP (SPF)', series: spf || [], ...src(S.spfLT) }),
       kpi({ key: 'y2', group: 'market', label: 'Curva AAA 2Y', series: y2, changeDays: 30, ...src(S.y2) }),
       kpi({ key: 'y10', group: 'market', label: 'Curva AAA 10Y', series: y10, changeDays: 30, ...src(S.y10) }),
       kpi({ key: 'fx', group: 'fx', label: 'EURUSD (ref. BCE)', series: eurusd, unit: '', decimals: 4, changeDays: 365, ...src(S.eurusd) }),

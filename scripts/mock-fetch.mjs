@@ -69,6 +69,7 @@ const FRED = {
   DGS2: () => walk(3.6, 400, 0.01),
   DGS10: () => walk(4.2, 400, 0.008),
   T5YIE: () => walk(2.4, 400, 0.01),
+  EXPINF1YR: () => walk(2.6, 30, 0.02, 'M'),
   UNRATE: () => walk(4.3, 26, 0.02, 'M'),
 };
 const ECB = {
@@ -445,6 +446,13 @@ export async function mockFetch(input, init = {}) {
     return json({ observations: obs });
   }
   if (url.host === 'data-api.ecb.europa.eu') {
+    // SPF por año calendario de pronóstico: encuestas trimestrales de los dos años previos al horizonte.
+    const spfY = u.match(/SPF\/Q\.U2\.HICP\.POINT\.(\d{4})\.Q\.AVG/);
+    if (spfY) {
+      const y = Number(spfY[1]), now = iso(Date.now());
+      const rows = [y - 2, y - 1].flatMap((yy) => [1, 2, 3, 4].map((q) => `${yy}-Q${q}`)).filter((p) => `${p.slice(0, 4)}-${String((Number(p.slice(6)) - 1) * 3 + 1).padStart(2, '0')}` <= now.slice(0, 7));
+      return text('KEY,FREQ,TITLE_COMPL,TIME_PERIOD,OBS_VALUE\n' + rows.map((p, i) => `K,Q,"SPF, ${y}",${p},${(2.3 - i * 0.03).toFixed(4)}`).join('\n') + '\n');
+    }
     if (u.includes('.IF_') && u.includes('startPeriod')) {
       return text('KEY,FREQ,TITLE,TIME_PERIOD,OBS_VALUE\n' + walk(2.0, 400, 0.01).map((p) => `K,B,x,${p.d},${p.v.toFixed(4)}`).join('\n') + '\n');
     }
@@ -615,6 +623,34 @@ export async function mockFetch(input, init = {}) {
     }
     return json({ STATUS: 200, RESULTSET: [{ SERIES_CODE: code, FREQUENCY: code.startsWith('TK') ? 'QUARTERLY' : 'DAILY', VALUES: { SURVEY_DATES: s.map((p) => fmt(p.d)), VALUES: s.map((p) => +p.v.toFixed(3)) } }] });
   }
+  // Japón: CSV de la Oficina de Estadística (índice base 2025, desde ene-2025; columna 2 = "All items").
+  if (url.host === 'www.stat.go.jp' && u.includes('/csv/zmi2025aa.csv')) {
+    const rows = index(100, 22, 2.3).map((p) => `${p.d.slice(0, 4)}${p.d.slice(5, 7)},${p.v.toFixed(3)},101.0`);
+    return text(`Group/Item,All items,Food\nWeight,10000,2754\n${rows.join('\n')}\n`);
+  }
+  // OCDE: IPC a/a mensual (CSV con columnas por nombre).
+  if (url.host === 'sdmx.oecd.org') {
+    const area = u.match(/1\.0\/([A-Z]{3})\./)[1];
+    return text('DATAFLOW,REF_AREA,FREQ,METHODOLOGY,MEASURE,UNIT_MEASURE,EXPENDITURE,ADJUSTMENT,TRANSFORMATION,TIME_PERIOD,OBS_VALUE,OBS_STATUS\n'
+      + walk(5.5, 20, 0.02, 'M').map((p) => `X,${area},M,N,CPI,PA,_T,N,GY,${p.d.slice(0, 7)},${p.v.toFixed(4)},A`).join('\n') + '\n');
+  }
+  // Perú – INEI: lista de publicaciones en gob.pe → página → PDF del Informe de Precios (dato del mes anterior).
+  if (url.host === 'www.gob.pe' && u.includes('informes-publicaciones?')) {
+    return text('<a href="/institucion/inei/informes-publicaciones/2053109-tupa">TUPA</a><a class="card__mock mr-10" href="/institucion/inei/informes-publicaciones/999-informe-de-precios-n-12-variacion-de-los-indicadores-de-precios-de-la-economia">Informe de Precios</a>');
+  }
+  if (url.host === 'www.gob.pe' && u.includes('/999-informe-de-precios')) {
+    return text('<a href="https://cdn.www.gob.pe/uploads/document/file/1/999-informe-de-precios.pdf?v=1">Descargar</a>');
+  }
+  if (url.host === 'cdn.www.gob.pe') {
+    const now = new Date(), prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)), yAgo = new Date(Date.UTC(prev.getUTCFullYear() - 1, prev.getUTCMonth() + 1, 1));
+    const ab = (d) => `${['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'][d.getUTCMonth()]}.${String(d.getUTCFullYear()).slice(2)}`;
+    return mockPdf([
+      'el Indice de Precios al Consumidor de Lima Metropolitana, en el presente mes vario en 1,08%, registrando una variacion acumulada de 6,01%.',
+      'La tasa anual, correspondiente a los ultimos doce meses, muestra una variacion de 5,86% para el indicador Nacional',
+      'y de 6,27% para el de Lima Metropolitana.',
+      `Indice de Precios Ene. - ${ab(prev)} ${ab(yAgo)} - ${ab(prev)}`,
+    ]);
+  }
   if (url.host === 'www.mof.go.jp') {
     const rows = walk(1, 420, 0.004).map((p) => `${p.d.replace(/-0?/g, '/')},${[1.6, 1.85, 2.0, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.8, 3.3, 3.6, 3.9, 4.0, 4.0].map((r) => (r * p.v).toFixed(3)).join(',')}`);
     return text(`Interest Rate,,,,,,,,,,,,,,,(Unit : %)\nDate,1Y,2Y,3Y,4Y,5Y,6Y,7Y,8Y,9Y,10Y,15Y,20Y,25Y,30Y,40Y\n${rows.join('\n')}\n`);
@@ -627,7 +663,8 @@ export async function mockFetch(input, init = {}) {
       const rows = steps([5.0, 4.75, 4.5, 4.25], 1100).filter((p) => p.d <= iso(Date.now() - 30 * DAY)).map((p, i) => `D,${area},368,0,,From 3 Apr 2001 onwards: official rate; see notes.,4,Central bank,Notes, with commas, Central bank policy rates - Daily,${p.d},${i % 50 === 7 ? 'NaN' : p.v},A,F,`);
       return text('FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_FORMAT,COMPILATION,DECIMALS,SOURCE_REF,SUPP_INFO_BREAKS,TITLE,TIME_PERIOD,OBS_VALUE,OBS_STATUS,OBS_CONF,OBS_PRE_BREAK\n' + rows.join('\n') + '\n');
     }
-    return text('FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_FORMAT,BREAKS,COVERAGE,DECIMALS,TITLE_TS,TIME_PERIOD,OBS_VALUE,OBS_CONF,OBS_PRE_BREAK,OBS_STATUS\n' + walk(2.5, 40, 0.03, 'M').map((p) => `M,${area},771,0,,,,,,${p.d.slice(0, 7)},${p.v.toFixed(3)},F,,A`).join('\n') + '\n');
+    // Como el BIS real, el IPC llega con ~2 meses de atraso (el último mes queda para la fuente nacional).
+    return text('FREQ,REF_AREA,UNIT_MEASURE,UNIT_MULT,TIME_FORMAT,BREAKS,COVERAGE,DECIMALS,TITLE_TS,TIME_PERIOD,OBS_VALUE,OBS_CONF,OBS_PRE_BREAK,OBS_STATUS\n' + walk(2.5, 40, 0.03, 'M').slice(0, -1).map((p) => `M,${area},771,0,,,,,,${p.d.slice(0, 7)},${p.v.toFixed(3)},F,,A`).join('\n') + '\n');
   }
   if (url.host === 'www.blackrock.com') {
     const pid = Number(url.searchParams.get('portfolioId'));

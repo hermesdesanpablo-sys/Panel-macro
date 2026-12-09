@@ -171,17 +171,17 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 | País | Tasa política | Inflación | Expectativas | Tasas mercado | FX | Índice | Agenda |
 |---|---|---|---|---|---|---|---|
 | 🇧🇷 | ✔ SGS 432 (cortada en hoy) | ✔ SGS 13522/433 | ✔ Focus anual, Selic por reunión, Focus IPCA 12m; ✔ breakeven 10Y (NTN-F/NTN-B) | ✔ Prefijado 2Y/10Y y real 10Y (Tesouro Direto, interpolado); ❌ DI futuro | ✔ SGS 1 | ✔ EWZ/^BVSP | ✔ Copom + IBGE |
-| 🇺🇸 | ✔ FRED | ✔ FRED (a/a calculado) | ✔ ZQ en Yahoo; ✔ probabilidades por reunión (ZQ con método FedWatch + Polymarket); ✔ breakeven 5Y | ✔ DGS2/10 | ✔ DXY | ✔ EUSA/^GSPC | ✔ FOMC + 21 releases de FRED (por ID) + licitaciones del Tesoro |
-| 🇪🇺 | ✔ DFR | ✔ HICP (dataset `HICP`, proveedor `4D0`) | ✔ forwards AAA `IF_*`; ✔ SPF LT | ✔ AAA 2Y/10Y | ✔ | ✔ EZU/^STOXX50E | ✅ BCE |
+| 🇺🇸 | ✔ FRED | ✔ FRED (a/a calculado; sin a/a de oct-26 porque falta oct-25, con nota) | ✔ ZQ en Yahoo; ✔ probabilidades por reunión (ZQ con método FedWatch + Polymarket); ✔ infl. esperada 1 año (Fed de Cleveland, EXPINF1YR); ✔ breakeven 5Y | ✔ DGS2/10 | ✔ DXY | ✔ EUSA/^GSPC | ✔ FOMC + 21 releases de FRED (por ID) + licitaciones del Tesoro |
+| 🇪🇺 | ✔ DFR | ✔ HICP (dataset `HICP`, proveedor `4D0`) | ✔ forwards AAA `IF_*`; ✔ SPF año próximo (`exp_cpi`) y LT | ✔ AAA 2Y/10Y | ✔ | ✔ EZU/^STOXX50E | ✅ BCE |
 | 🇲🇽 | ✔ SF61745 | ✔ SP30578 | ✔ Encuesta Banxico (trayectoria de tasa, infl. 12m, tabla) | ✔ Cetes/TIIE; ✔ Bono M 3Y/10Y (subasta) | ✔ FIX | ✔ EWW/^MXX | ✔ dic-2026; ❌ 2027 (no publicado) |
 | 🇨🇦 | ✔ V39079 | ✔ V41690973; ✔ CPI-trim/median | proxy 2Y − overnight; ✔ breakeven LP (LONG − RRB) | ✔ GoC 2Y/10Y | ✔ | ✔ EWC/^GSPTSE | ✅ BoC |
 | 🇨🇴 | ✔ Suameca 59 | ✔ Suameca 15270 (DANE) y meta 853 | ✔ EME (inflación, tasa por mes t…t+24, TRM); ✔ implícita 10Y (TES pesos − UVR) | ✔ IBR ON (nominal) y 3M (efectiva); ✔ TES 2Y (interp. 1Y–5Y), 10Y y UVR 10Y (curvas cero cupón, Suameca) | ✔ datos.gov.co 32sa-8pi3; respaldo Suameca 1 | ✔ COLO / ICOLCAP.CL | ✔ dic-2026; ❌ 2027 (no publicado) |
 
 | 🇦🇷 | ✔ TAMAR (BCRA 44; sin tasa de política desde jul-25) y pases 1d (150) | ✔ INDEC vía BCRA (27 m/m, 28 a/a) | ✔ REM: 12m (BCRA 29, con historia) + planilla completa (inflación, TAMAR, TC, PIB, fiscal) | ✔ BADLAR; EMBI (BCRD); ❌ curva en pesos | ✔ A3500 + bandas | ✔ ARGT | ✔ IPC INDEC 15-dic-2026 |
 | 🇨🇱 | ✔ BDE F022.TPM | ✔ BDE IPC var. 12m | ✔ EEE (inflación 11/23m, TPM por plazo, PIB) y EOF (TPM e inflación 12m); ✔ BCP−BCU 10Y | ✔ BCP 2Y/10Y, BCU 10Y | ✔ dólar observado | ✔ ECH; IPSA mensual (BDE) | ✔ dic-2026; ❌ 2027 (publicado, no accesible) |
-| 🇵🇪 | ✔ BIS D.PE | ✔ BIS M.PE.771 (lag ~2 meses) | FMI WEO (dic/dic próximo año); ❌ encuesta BCRP (API bloqueada) | ✔ EMBI; ❌ curva en soles | ✔ Yahoo PEN=X | ✔ EPU; ❌ S&P/BVL sin historia en Yahoo | ❌ BCRP e INEI (sin calendario legible) |
-| 🇮🇳 | ✔ BIS D.IN + última resolución del MPC | ✔ BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); ✔ IESH hogares (percepción, 3 meses, 1 año); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
-| 🇯🇵 | ✔ BoJ call O/N (STRDCLUCON) | ✔ BIS WS_LONG_CPI M.JP.771 | ✔ Tankan infl. 1a; proxy JGB 2Y − call | ✔ MOF JGB 2Y/10Y/30Y | ✔ Yahoo JPY=X | ✔ EWJ/^N225 | ✔ BoJ 2026–2027 |
+| 🇵🇪 | ✔ BIS D.PE | ✔ INEI (Informe de Precios en gob.pe, PDF) + historia BIS M.PE.771 | ❌ encuesta BCRP (API bloqueada): `exp_cpi` n/d; FMI WEO aparte (`weo_cpi`) | ✔ EMBI; ❌ curva en soles | ✔ Yahoo PEN=X | ✔ EPU; ❌ S&P/BVL sin historia en Yahoo | ❌ BCRP e INEI (sin calendario legible) |
+| 🇮🇳 | ✔ BIS D.IN + última resolución del MPC | ✔ OCDE (IPC del MOSPI) + historia BIS M.IN.771 | ✔ SPF del RBI (IPC y núcleo 12m, repo por trimestre, tabla anual); ✔ IESH hogares (percepción, 3 meses, 1 año); FMI WEO; proxy 3M − repo | ✔ OCDE vía FRED: call, 3M, 10Y (mensual); ❌ G-sec 10Y diario (CCIL, FBIL, CNBC y Stooq bloquean consultas automáticas; RBI solo fin de mes); ❌ G-sec 2Y | ✔ Yahoo INR=X | ✔ INDA/^NSEI | ✔ RBI MPC AF 26-27; MOSPI (previstas) |
+| 🇯🇵 | ✔ BoJ call O/N (STRDCLUCON) | ✔ Oficina de Estadística (CSV base 2025) + historia BIS M.JP.771 | ✔ Tankan infl. 1a; proxy JGB 2Y − call | ✔ MOF JGB 2Y/10Y/30Y | ✔ Yahoo JPY=X | ✔ EWJ/^N225 | ✔ BoJ 2026–2027 |
 
 ### Notas de Crédito USD (onvista)
 - `https://api.onvista.de/api/v1/bonds/ISIN:<ISIN>/snapshot` (sin clave): `bondsFigures.yieldToMaturity` (ISMA), `modifyDuration`,
@@ -262,6 +262,19 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   percepción actual, 3 meses y 1 año: media y **mediana**, con su SE). Ronda nueva sin página: se busca en "Forward Looking Surveys" como el SPF.
 - Repo: BIS (D.IN) llega con ~1 mes de atraso; `rbiMpcDecision` lee la última "Resolution of the Monetary Policy Committee" de la lista de
   comunicados ("MPC voted ... policy repo rate ... to X per cent"; fecha = último día de la reunión) y la agrega a la serie.
+
+### Notas de inflación (fuentes nacionales antes que el BIS)
+- El BIS (WS_LONG_CPI) republica el IPC con 1–2 meses de atraso: queda como historia y se empalma (`splice` en util.js) con la fuente nacional.
+- Perú (`inei.js`): buscador de gob.pe (`/institucion/inei/informes-publicaciones?term=indicadores de precios de la economía`) → "Informe de Precios Nº N –
+  <Mes de publicación>" → PDF en cdn.www.gob.pe (se lee con unpdf: "últimos doce meses … X% Nacional … Y% Lima Metropolitana"; mes del dato del encabezado
+  "Dic.25 - Nov.26"). Sale el día 1 del mes siguiente. La inflación esperada de Perú queda n/d: la proyección del FMI (dic/dic del año próximo, de abril u
+  octubre) no es comparable con encuestas a 12 meses y va como `weo_cpi`.
+- Japón: `stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv` (Shift-JIS, índice nacional base 2025 desde ene-2025; columna 2 "All items"); link en `/data/cpi/1.htm`.
+- India: OCDE `sdmx.oecd.org/.../DSD_PRICES@DF_PRICES_ALL,1.0/IND.M.N.CPI.PA._T.N.GY` (responde 500 a veces y con `Accept` SDMX: se reintenta).
+  Japón ya no está en ese dataset; Perú nunca estuvo.
+- EE.UU.: el BLS no relevó oct-2025 (cierre del gobierno), así que oct-2026 no tiene a/a; el KPI lo avisa (`cpiGapNote`).
+- Inflación esperada comparable en Comparar: horizonte de 12 meses o del año próximo (EE.UU. Fed de Cleveland 1 año, Eurozona SPF año próximo,
+  Japón Tankan 1 año, encuestas nacionales en AL e India). Canadá sigue con el breakeven de largo plazo (sin encuesta a 12 meses en Valet).
 
 ### Notas de Japón
 - BoJ API (sin clave): `https://www.stat-search.boj.or.jp/api/v1/getDataCode?format=json&lang=en&db=<DB>&code=<CODE>&startDate=<AAAAMM | AAAA0T>`.
