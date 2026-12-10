@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.32.2 — 2026-12-10 (Crédito USD: TIR de los Globales de Argentina con su cronograma; encabezados del ranking)
+- **Globales de Argentina 2020** (GD29, GD30, GD35, GD38, GD41, GD46): onvista calculaba la TIR como si fueran bullet (8,7–11,8%, duration
+  de más). Ahora es cálculo propio (`api/_lib/sched.js`) con el cronograma del prospecto: cupón escalonado y amortizaciones semestrales, precio limpio
+  por 100 de valor residual, base 30/360, TIR semestral. Con los precios del 9-dic: GD35/38/41 ~13,7–13,9%, GD46 12,7%. El spread se mide contra
+  el Tesoro a la vida promedio (no al vencimiento final) y la curva se grafica por vida promedio.
+- GD29 y GD30 dan ~16,6–16,8%: probablemente precio de las bolsas alemanas atrasado contra el mercado (bonos cortos, poco negociados afuera).
+- Ecuador y los amortizables de Panamá y Uruguay siguen con la TIR de onvista (avisado en la tabla).
+- Ranking de emisores: encabezados de las columnas de puntaje alineados con las barras.
+- Verificado: `npm test` OK (GD29 a la par rinde el cupón; GD46 amortiza el 100%); `npm run build` OK.
+
 ## 0.32.1 — 2026-12-09 (Sectores: P/E forward promedio de 20 años)
 - **Valuación → Sectores**, tabla de State Street: columna "Prom. 20 años" con el P/E forward de 12 meses promedio de 20 años de cada sector del
   S&P 500 (Morgan Stanley & Co. Research, al 4-dic-2026; cargado a mano en `SECTOR_PE_FWD_20Y`, Panels.jsx) y, entre paréntesis, la diferencia del

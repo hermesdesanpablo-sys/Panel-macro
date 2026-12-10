@@ -238,6 +238,15 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const dur = modDurBullet(6, 6, '2036-05-15', '2026-05-15');
   assert.ok(dur > 7.2 && dur < 7.6, `duration 10 años al 6%: ${dur}`);
   console.log('✓ ytmBullet / ismaToSemi / modDurBullet');
+  // Globales de Argentina con cronograma: a la par en fecha de pago y con cupón constante (GD29, 1%) rinde 1%; residual y vida promedio.
+  const { SCHEDULES, ytmSchedule, cashflows } = await import('../api/_lib/sched.js');
+  const g29 = ytmSchedule(100, SCHEDULES.US040114HX11, '2026-07-09');
+  assert.ok(Math.abs(g29.ytm - 1) < 1e-3 && Math.abs(g29.residual - 60) < 1e-9, `GD29 a la par: ${g29.ytm}`);
+  const c46 = cashflows(SCHEDULES.US040114HW38, '2026-12-09');
+  assert.ok(Math.abs(c46.cf.reduce((a, f) => a + f.am, 0) - 100) < 1e-6 && c46.cf.at(-1).d === '2046-07-09', 'GD46: amortiza el 100% del residual');
+  const g35 = ytmSchedule(63.24, SCHEDULES.US040114HT09, '2026-12-09');
+  assert.ok(g35.ytm > 13 && g35.ytm < 15 && g35.wal > 6 && g35.wal < 7, `GD35 a 63,24: ${g35.ytm}`);
+  console.log('✓ ytmSchedule (Globales de Argentina)');
 }
 // API del BCCh: fechas dd-mm-aaaa, NaN descartado, y error claro con token vencido.
 {

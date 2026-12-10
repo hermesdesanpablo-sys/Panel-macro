@@ -30,6 +30,7 @@ api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC
 api/_lib/bis.js             BIS (sin clave): tasas de política WS_CBPOL y IPC WS_LONG_CPI (Perú, India)
 api/_lib/sources/<pais>.js  Un adaptador por país. Devuelve el "contrato de payload" (abajo)
 api/_lib/sources/usd.js     Crédito USD: EMBI por país (BCRD) + bonos soberanos en USD (onvista) vs Tesoro (FRED). Payload propio
+api/_lib/sched.js           Cronogramas (cupón escalonado + amortización) de los Globales de Argentina: TIR, duration y vida promedio propias
 api/_lib/usd-bonds.json     Lista de ISINs en USD por emisor (la genera scripts/discover-usd-bonds.mjs)
 api/_lib/sources/val.js     Valuación: worldperatio (P/E e historia con desvíos) + MSCI (P/E fwd) + iShares (flujos = Δcuotas × NAV)
 api/_lib/worldpe.js         Lector de worldperatio.com (P/E diario, serie mensual detailPE_data, tabla de estadísticas por ventana)
@@ -188,7 +189,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - `https://api.onvista.de/api/v1/bonds/ISIN:<ISIN>/snapshot` (sin clave): `bondsFigures.yieldToMaturity` (ISMA), `modifyDuration`,
   `priceForCalculation` y su fecha; `bondsBaseData.datetimeMaturity`; `bondsIssuer.isoCountry`.
 - Las tasas son de precios indicativos de bolsas alemanas: bonos con precio de más de 10 días quedan fuera de las curvas.
-  En step-up (AR, EC) contrastar la TIR con la fuente local. Spread = TIR − Tesoro de EE.UU. interpolado al plazo (FRED DGS*).
+  onvista calcula la TIR de los amortizables/step-up como bullet (rinde de menos): los Globales de Argentina usan cronograma propio (`sched.js`,
+  precio por 100 de residual, spread a la vida promedio). Ecuador, Panamá y Uruguay amortizables siguen con onvista: contrastar con la fuente local. Spread = TIR − Tesoro de EE.UU. interpolado al plazo (FRED DGS*).
 - La búsqueda (`/instruments/query`) devuelve como máximo 10 resultados: el script refina el prefijo del ISIN (CUSIP del emisor).
   Se excluyen los globales en moneda local pagaderos en USD ("RB/DL", "KP/DL") y se deduplica 144A/Reg S por (vencimiento, cupón).
 - EMBI: planilla diaria del Banco Central de la Rep. Dominicana (`EMBI_URL` en usd.js + `?v=<timestamp>`: sin eso el CDN le sirve a Vercel la copia del día anterior; ~1 MB,
