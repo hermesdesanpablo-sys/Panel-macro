@@ -1403,7 +1403,7 @@ export function UsdPanel({ data }) {
                     <td className="num">{fmtNum(b.coupon, 3)}%{b.couponType && b.couponType !== 'Fest' ? <span className="sub">step-up / variable</span> : null}</td>
                     <td className="num">{fmtDate(b.maturity)}<span className="sub">{fmtNum(b.years, 1)} años</span></td>
                     <td className="num">{b.price == null ? '—' : fmtNum(b.price, 2)}</td>
-                    <td className="num"><b>{cell(b.ytm)}</b>{b.amort && <span className="sub">amortizable / step-up</span>}</td>
+                    <td className="num"><b>{cell(b.ytm)}</b>{b.sched ? <span className="sub">cronograma propio · vida prom. {fmtNum(b.wal, 1)} años</span> : b.amort && <span className="sub">amortizable / step-up (onvista)</span>}</td>
                     <td className="num">{b.dur == null ? '—' : fmtNum(b.dur, 1)}</td>
                     <td className="num">{cell(b.spread, 'pb')}</td>
                     <td className="num">{b.priceDate ? fmtDate(b.priceDate) : '—'}{b.stale && <span className="sub">fuera de la curva</span>}</td>
@@ -1413,7 +1413,7 @@ export function UsdPanel({ data }) {
             </table>
           </div>
           <div className="card-foot">
-            <span>Precios limpios indicativos de bolsas alemanas (onvista). Rendimiento en base semestral (como los Treasuries): bonos bullet, cálculo propio desde el precio; amortizables y step-up (Argentina, Ecuador y algunos de Panamá y Uruguay), TIR de onvista pasada de anual a semestral (contrastar con la fuente local). Duration modificada en años. Los bonos con precio de más de 10 días, en default o sin cupón informado quedan fuera de las curvas (en gris). Lista de bonos al {data.listUpdated ? fmtDate(data.listUpdated) : '—'}.</span>
+            <span>Precios limpios indicativos de bolsas alemanas (onvista). Rendimiento en base semestral (como los Treasuries): bonos bullet, cálculo propio desde el precio; Globales de Argentina, cálculo propio con el cronograma de cupones escalonados y amortizaciones (precio por 100 de valor residual; spread contra el Tesoro al plazo de la vida promedio); otros amortizables y step-up (Ecuador y algunos de Panamá y Uruguay), TIR de onvista pasada de anual a semestral: onvista los calcula como si fueran bullet, rinden de menos (contrastar con la fuente local). Duration modificada en años. Los bonos con precio de más de 10 días, en default o sin cupón informado quedan fuera de las curvas (en gris). Lista de bonos al {data.listUpdated ? fmtDate(data.listUpdated) : '—'}.</span>
           </div>
         </section>
       )}
@@ -2083,8 +2083,8 @@ export function RankPanel({ data, state }) {
           <table className="tbl">
             <thead>
               <tr>
-                <th className="num">#</th><th>País</th><th>Total</th>
-                {P.map((p) => <th key={p.key}>{p.label} <span className="muted">{p.weight}%</span></th>)}
+                <th className="num">#</th><th style={{ textAlign: 'left' }}>País</th><th style={{ textAlign: 'left' }}>Total</th>
+                {P.map((p) => <th key={p.key} style={{ textAlign: 'left' }}>{p.label} <span className="muted">{p.weight}%</span></th>)}
                 <th className="num">Spread EMBI (pb)</th><th className="num">Justificado (pb)</th><th className="num">Diferencia (pb)</th>
               </tr>
             </thead>

@@ -103,6 +103,8 @@ export const ismaToSemi = (y) => (y == null ? null : 200 * (Math.sqrt(1 + y / 10
 const OV = 'https://api.onvista.de/api/v1/bonds';
 const ovUrl = (isin) => `https://www.onvista.de/anleihen/ISIN:${isin}`;
 
+import { SCHEDULES, ytmSchedule } from '../sched.js';
+
 export async function ovSnapshot(isin) {
   return getJson(`${OV}/ISIN:${isin}/snapshot`, { headers: { 'User-Agent': 'Mozilla/5.0 (macro-dashboard)' }, timeout: 20000 });
 }
@@ -279,15 +281,19 @@ export default async function usdCredit() {
         const years = (Date.parse(b.maturity) - Date.parse(today)) / (365.25 * 864e5);
         const age = v.priceDate ? (Date.parse(today) - Date.parse(v.priceDate)) / 864e5 : 999;
         const amort = isAmortizing(v.name || b.name, v.couponType);
-        const ytm = amort ? ismaToSemi(v.ytm) : ytmBullet(v.price, coupon, b.maturity, v.priceDate || today);
+        // Con cronograma propio (Globales de Argentina): TIR, duration y vida promedio calculadas con los flujos reales.
+        const sch = SCHEDULES[b.isin] && v.price ? ytmSchedule(v.price, SCHEDULES[b.isin], v.priceDate || today) : null;
+        const ytm = sch ? sch.ytm : amort ? ismaToSemi(v.ytm) : ytmBullet(v.price, coupon, b.maturity, v.priceDate || today);
         // Sin cupón informado (p.ej. cupón cero/PDI de Ecuador): onvista no trae un rendimiento confiable → fuera de la curva.
         const ok = ytm != null && coupon != null && ytm > 0 && ytm < 60 && age <= PRICE_MAX_AGE && v.price >= 20 && !v.inDefault;
-        const u = interp(ust.map((p) => ({ x: p.x, v: p.v })), Math.min(years, 30));
+        // Spread contra el Tesoro al plazo de la vida promedio (en los que amortizan, el vencimiento final exagera el plazo).
+        const u = interp(ust.map((p) => ({ x: p.x, v: p.v })), Math.min(sch ? sch.wal : years, 30));
         return {
           isin: b.isin, name: v.name || b.name, coupon, couponType: v.couponType, amort, maturity: b.maturity,
           years: Math.round(years * 100) / 100, price: v.price, priceDate: v.priceDate, ytm: ytm == null ? null : Math.round(ytm * 1000) / 1000,
-          ytmSrc: amort ? 'onvista (ISMA→semestral)' : 'cálculo propio',
-          dur: amort ? v.dur : modDurBullet(ytm, coupon, b.maturity, v.priceDate || today) ?? v.dur,
+          ytmSrc: sch ? 'cálculo propio (cronograma)' : amort ? 'onvista (ISMA→semestral)' : 'cálculo propio',
+          dur: sch ? Math.round(sch.dur * 100) / 100 : amort ? v.dur : modDurBullet(ytm, coupon, b.maturity, v.priceDate || today) ?? v.dur,
+          wal: sch ? Math.round(sch.wal * 100) / 100 : null, sched: !!sch,
           spread: ok && u != null ? Math.round((ytm - u) * 100) : null, stale: !ok, url: ovUrl(b.isin),
         };
       })
@@ -296,8 +302,8 @@ export default async function usdCredit() {
       .filter((b, i, arr) => arr.findIndex((x) => x.maturity === b.maturity && Math.abs((x.coupon ?? -1) - (b.coupon ?? -1)) < 0.01) === i)
       .sort((a, b) => a.years - b.years);
     const live = bonds.filter((b) => !b.stale);
-    const yc = live.map((b) => ({ x: b.years, v: b.ytm }));
-    const sc = live.filter((b) => b.spread != null).map((b) => ({ x: b.years, v: b.spread }));
+    const yc = live.map((b) => ({ x: b.wal ?? b.years, v: b.ytm }));
+    const sc = live.filter((b) => b.spread != null).map((b) => ({ x: b.wal ?? b.years, v: b.spread }));
     const at = (pts, x) => { const r = interp(pts, x); return r == null ? null : Math.round(r * 100) / 100; };
     const mean = sc.length ? Math.round(sc.reduce((s, p) => s + p.v, 0) / sc.length) : null;
     return {
