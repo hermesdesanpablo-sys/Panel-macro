@@ -12,7 +12,7 @@ import { DEFAULT_EVENTS, DEFAULTS_SOURCE, historyLoad } from '../api/_lib/sovhis
 const C = { do: 'DOM', ar: 'ARG', bo: 'BOL', br: 'BRA', cl: 'CHL', co: 'COL', cr: 'CRI', ec: 'ECU', sv: 'SLV', gt: 'GTM', hn: 'HND', mx: 'MEX', py: 'PRY', pe: 'PER', pa: 'PAN', uy: 'URY' };
 const FIRST = 2008, LAST = 2025;
 const EXCL = new Set(['ec-2008', 'ec-2009', 'ar-2020', 'ec-2020']); // años con los bonos de referencia en default o canje: el spread no es de un emisor que paga
-const HALF_LIVES = [3, 5, 7, 10, 15, 20];
+const HALF_LIVES = [3, 5, 7, 10, 15, 20, 30, 50];
 
 async function download() {
   const iso = Object.values(C);

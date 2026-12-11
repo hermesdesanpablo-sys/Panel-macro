@@ -176,7 +176,7 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     const byId = Object.fromEntries(p.countries.map((c) => [c.id, c]));
     if (p.countries.length !== 8) problems.push(`ranking: ${p.countries.length} países (esperados 8)`);
     if (p.countries.some((c) => c.total == null || c.total < 0 || c.total > 100)) problems.push('ranking: total fuera de 0–100');
-    if (!(byId.ar?.hist.mult > 2 && byId.ec?.hist.mult > 2 && byId.br?.hist.mult === 1 && byId.uy?.hist.mult > 1 && byId.uy.hist.mult < 1.2))
+    if (!(byId.ar?.hist.mult > 2 && byId.ec?.hist.mult > 2 && byId.br?.hist.mult === 1 && byId.uy?.hist.mult === 1))
       problems.push('ranking: castigo por historial mal calculado');
     if (p.pillars.some((x) => x.key === 'hist') || p.pillars.reduce((s, x) => s + x.weight, 0) !== 85) problems.push('ranking: el historial ya no es un pilar');
     if (byId.cl?.raw.extShare != null) problems.push('ranking: Chile no debería usar la residencia del acreedor');

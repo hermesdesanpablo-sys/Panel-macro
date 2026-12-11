@@ -242,9 +242,10 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - Historial de pago (11-dic-2026): ya no es pilar, es un castigo sobre el spread justificado. ln s = a + b1·puntaje + b2·h, h = Σ 0,5^((año − default)/vida media).
   b1, b2 y la vida media salen de `scripts/fit-rank.mjs` → `api/_lib/rank-model.json`: panel de 16 países del EMBI 2008–2025 (log spread menos el promedio
   del año; puntaje de pesos fijos con deuda, intereses/ingresos, resultado, cuenta corriente, reservas y WGI; sin composición por falta de historia;
-  se excluyen ec-2008/09, ar-2020, ec-2020 con los bonos en default). Vida media por validación dejando un país afuera (3–20 años): 7 años, ×3,1 por un
-  default reciente; R² fuera de muestra 0,24 → 0,54. `a` se ancla al grupo de hoy (`justifiedSpreads`).
-  Defaults en `api/_lib/sovhist.js` (`DEFAULT_EVENTS`): **lista preliminar** (AR 2001/2014/2020, EC 1999/2008/2020, UY 2003, DO 2005). Reemplazar por la base
+  se excluyen ec-2008/09, ar-2020, ec-2020 con los bonos en default). Vida media por validación dejando un país afuera (3–50 años): 20 años, ×2,0 por un
+  default reciente; R² fuera de muestra 0,24 → 0,57 (la curva es casi plana entre 10 y 50 años). `a` se ancla al grupo de hoy (`justifiedSpreads`).
+  Defaults en `api/_lib/sovhist.js` (`DEFAULT_EVENTS`): **lista preliminar** (AR 2001/2014/2020, EC 1999/2008/2020, DO 2005). Uruguay 2003 no cuenta (Hermes: canje con default
+  selectivo, sin impacto en la deuda). Reemplazar por la base
   BoC-BoE cuando Hermes pase la planilla (umbral ≥ USD 1.000 M, solo acreedores comerciales: BR 2022 y MX 2024 con "otros oficiales" no cuentan;
   `parseDefaults` ya la lee) y volver a correr `fit-rank.mjs`. El servidor del Banco de Canadá responde 403 a descargas automáticas (Akamai):
   no se elude, ni desde Vercel ni con la acción de GitHub; la URL cambia con cada edición (octubre).

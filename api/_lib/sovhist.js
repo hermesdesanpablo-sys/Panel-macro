@@ -7,9 +7,9 @@
 export const DEFAULT_EVENTS = {
   ar: [2001, 2014, 2020], // default de 2001; holdouts / "default selectivo" de 2014; reestructuración de 2020
   ec: [1999, 2008, 2020], // Brady 1999; Global 2012/2030 en 2008; reestructuración de 2020
-  uy: [2003], // canje "voluntario" de 2003
   do: [2005], // canje de bonos de 2005
 };
+// Uruguay 2003 no cuenta (Hermes, 11-dic-2026): canje voluntario con calificación de default selectivo, sin quita ni impacto en la deuda.
 export const DEFAULTS_SOURCE = 'preliminar (registro público de defaults con acreedores comerciales posteriores a 1990; a reemplazar por BoC-BoE)';
 
 /** Carga del historial al año `year`: suma de defaults pasados que decaen con vida media `halfLife` (años). */
