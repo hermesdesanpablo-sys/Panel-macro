@@ -12,6 +12,15 @@ export async function getJson(url, { headers = {}, timeout = 15000, method, body
   return r.json();
 }
 
+/** Reintenta una vez ante timeout, error de red o 5xx (APIs públicas lentas e intermitentes: Banco Mundial, FMI). */
+export async function withRetry(fn, tries = 2) {
+  for (let i = 0; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (i + 1 >= tries || /HTTP 4\d\d/.test(e.message)) throw e;
+    }
+  }
+}
+
 export async function getText(url, { headers = {}, timeout = 15000 } = {}) {
   const r = await fetch(url, {
     headers: { 'User-Agent': UA, ...headers },

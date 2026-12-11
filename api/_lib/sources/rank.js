@@ -6,7 +6,8 @@
 // historial de pago 15%. Cada indicador se lleva a 0–100 contra el grupo (100 = el mejor del grupo, 0 = el peor) y el pilar es el
 // promedio de sus indicadores. Si a un país le falta un pilar entero, el total se calcula con los pilares disponibles (re-ponderados)
 // y se avisa.
-import { getJson, settle } from '../util.js';
+import { getJson, settle, withRetry } from '../util.js';
+import { lastGood } from '../store.js';
 import { parseWeo, WEO_URL } from './sust.js';
 import { debtComposition, QPSD_URL } from '../debtcomp.js';
 import { ecuadorDebt, EC_DEBT_PAGE } from '../ecdebt.js';
@@ -55,11 +56,11 @@ export const INDICATORS = [
 // ---------- fuentes ----------
 async function weo2025() {
   const codes = UNIVERSE.map((c) => c.iso3).join('+');
-  const j = await getJson(`https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.RES/WEO/+/${codes}.GGXWDG_NGDP+GGR_NGDP+GGXCNL_NGDP+GGXONLB_NGDP+BCA_NGDPD+NGDPD.A?startPeriod=${MIN_YEAR}`, { timeout: 30000 });
+  const j = await withRetry(() => getJson(`https://api.imf.org/external/sdmx/3.0/data/dataflow/IMF.RES/WEO/+/${codes}.GGXWDG_NGDP+GGR_NGDP+GGXCNL_NGDP+GGXONLB_NGDP+BCA_NGDPD+NGDPD.A?startPeriod=${MIN_YEAR}`, { timeout: 25000 }));
   return parseWeo(j);
 }
 async function wbLatest(indicator, source) {
-  const j = await getJson(`https://api.worldbank.org/v2/country/${UNIVERSE.map((c) => c.iso3).join(';')}/indicator/${indicator}?format=json&mrnev=1&per_page=100${source ? `&source=${source}` : ''}`, { timeout: 30000 });
+  const j = await withRetry(() => getJson(`https://api.worldbank.org/v2/country/${UNIVERSE.map((c) => c.iso3).join(';')}/indicator/${indicator}?format=json&mrnev=1&per_page=100${source ? `&source=${source}` : ''}`, { timeout: 20000 }));
   const out = {};
   for (const x of j?.[1] || []) if (x.value != null) out[x.countryiso3code] = { v: x.value, y: Number(String(x.date).slice(0, 4)) };
   return out;
@@ -200,18 +201,23 @@ export function buildRanking({ W, comp, res, wgiRes, def, E }, year = MIN_YEAR) 
 
 export default async function ranking() {
   const errors = [];
+  const stale = [];
+  // Fuentes trimestrales/anuales y lentas: si no responden a tiempo, se usa el último dato bueno guardado (y se avisa cuál y de cuándo).
+  const lg = (key, label, fn) => () => lastGood(`rank:${key}`, fn, { onStale: (at) => stale.push({ source: label, savedAt: at }) });
   const d = await settle(
     {
-      'FMI WEO 2025': weo2025,
-      'Banco Mundial composición de la deuda (QPSD)': () => debtComposition(UNIVERSE.filter((c) => c.id !== 'ec').map((c) => ({ id: c.id, wb: c.iso3 })), { CHL: 'BC' }),
-      'Ecuador composición de la deuda (Ministerio de Economía)': ecuadorDebt,
-      'Banco Mundial reservas': () => wbLatest('FI.RES.TOTL.CD'),
-      'Banco Mundial gobernanza (WGI)': wgi,
-      'BoC-BoE defaults': defaults,
+      'FMI WEO 2025': lg('weo', 'FMI WEO', weo2025),
+      'Banco Mundial composición de la deuda (QPSD)': lg('qpsd', 'Banco Mundial QPSD', () => debtComposition(UNIVERSE.filter((c) => c.id !== 'ec').map((c) => ({ id: c.id, wb: c.iso3 })), { CHL: 'BC' })),
+      'Ecuador composición de la deuda (Ministerio de Economía)': lg('ecdebt', 'Ministerio de Economía de Ecuador', ecuadorDebt),
+      'Banco Mundial reservas': lg('res', 'Banco Mundial reservas', () => wbLatest('FI.RES.TOTL.CD')),
+      'Banco Mundial gobernanza (WGI)': lg('wgi', 'Banco Mundial WGI', wgi),
+      'BoC-BoE defaults': lg('boc', 'BoC-BoE', defaults),
       'BCRD EMBI': embi,
     },
     errors
   );
+  // El Banco de Canadá bloquea la descarga desde Vercel: error conocido y estable, que no debe acortar la caché de toda la respuesta.
+  for (const e of errors) if (e.source === 'BoC-BoE defaults') e.soft = true;
   const W = d['FMI WEO 2025'];
   const comp = { ...(d['Banco Mundial composición de la deuda (QPSD)'] || {}) };
   if (d['Ecuador composición de la deuda (Ministerio de Economía)']) comp.ec = d['Ecuador composición de la deuda (Ministerio de Economía)'];
@@ -226,6 +232,7 @@ export default async function ranking() {
     ...out,
     defaultThreshold: DEFAULT_MIN_USD_M,
     sources: { weo: WEO_URL, qpsd: QPSD_URL, ecDebt: EC_DEBT_PAGE, wgi: WGI_URL, boc: BOC_PAGE, embi: EMBI_PAGE },
+    stale,
     errors,
   };
 }
