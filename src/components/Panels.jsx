@@ -2079,6 +2079,11 @@ export function RankPanel({ data, state }) {
           Solo datos {data.year} o posteriores: si un país no tiene dato reciente, el indicador queda vacío (no se rellena con datos viejos).
           Al lado, el spread EMBI y el que "justifican" los fundamentos según la relación entre puntaje y spread de los 8 países.
         </p>
+        {data.stale?.length > 0 && (
+          <p className="small muted">
+            Sin respuesta a tiempo de {data.stale.map((x) => `${x.source} (se usa el último dato bueno, del ${fmtDate(x.savedAt.slice(0, 10))})`).join('; ')}.
+          </p>
+        )}
         <div className="tbl-wrap">
           <table className="tbl">
             <thead>

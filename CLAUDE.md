@@ -239,7 +239,9 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   (Hermes, 20-nov-2026). **Regla: solo datos con fecha ≥ 2025** (`MIN_YEAR`); sin dato reciente el indicador queda vacío. Min–max contra el
   grupo (≥3 países con dato). Historial: años desde el último año con ≥ USD 1.000 M en default comercial (bonos, préstamos, deuda local, otros
   privados), tope 30; los atrasos con "otros acreedores oficiales" no cuentan (BR 2022, MX 2024 no son defaults de mercado).
-  La URL de la base BoC-BoE cambia cada año (`BOC_URL`): actualizarla con cada edición (sale en octubre).
+  La URL de la base BoC-BoE cambia cada año (`BOC_URL`): actualizarla con cada edición (sale en octubre). Desde dic-2026 el servidor del Banco
+  de Canadá responde 403 a descargas automáticas (Akamai): no se elude; la planilla la baja Hermes desde el navegador.
+  Fuentes lentas del ranking: `withRetry` (util.js) + `lastGood` (store.js): último dato bueno 30 días si no responden a tiempo.
 
 ### Notas de Chile (BCCh BDE)
 - Fuente principal: API oficial `SieteRestWS.ashx?token=<BCCH_API_TOKEN>&function=GetSeries&timeseries=<código>&firstdate=aaaa-mm-dd`

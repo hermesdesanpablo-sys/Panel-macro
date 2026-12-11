@@ -2,7 +2,7 @@
 // Trimestral, en % del PBI. Se usa el gobierno central (CG) porque es la cobertura que más países publican de forma completa;
 // si un país solo reporta el presupuestario central (BC, p.ej. Chile) se usa ese y se avisa. Los datos los cargan los
 // ministerios de finanzas / bancos centrales de cada país: perímetro y criterio de residencia pueden variar.
-import { getJson } from './util.js';
+import { getJson, withRetry } from './util.js';
 
 export const QPSD_URL = 'https://www.worldbank.org/en/programs/debt-statistics/qpsd';
 const API = 'https://api.worldbank.org/v2/country';
@@ -38,7 +38,7 @@ export function parseWbLatest(j) {
 
 async function latest(codes, id) {
   try {
-    return parseWbLatest(await getJson(`${API}/${codes.join(';')}/indicator/${id}?source=20&format=json&mrnev=1&per_page=500`, { timeout: 30000 }));
+    return parseWbLatest(await withRetry(() => getJson(`${API}/${codes.join(';')}/indicator/${id}?source=20&format=json&mrnev=1&per_page=500`, { timeout: 20000 })));
   } catch (e) {
     // 400 = el indicador no existe para ese sector (p.ej. corto plazo del presupuestario central): componente vacío.
     if (/HTTP 400/.test(e.message)) return {};

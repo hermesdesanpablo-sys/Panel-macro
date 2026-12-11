@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.32.3 — 2026-12-11 (Ranking: fuentes lentas con reintento y último dato bueno)
+- Composición de la deuda (QPSD, 14 consultas secuenciales al Banco Mundial), WGI, reservas, FMI y Ecuador fallaban de a ratos por timeout.
+  Ahora: un reintento por consulta (timeout 20–25 s) y, si igual no responde, se usa el último dato bueno guardado (`lastGood` en store.js,
+  Runtime Cache, 30 días), con aviso de cuál y de cuándo. Son datos trimestrales/anuales.
+- El error del Banco de Canadá (403, bloquea descargas automáticas) ya no acorta la caché de todo el ranking a 60 s (antes casi cada visita
+  volvía a bajar todo, 23 s). El historial de pago sigue n/d hasta cargar la base a mano.
+
 ## 0.32.2 — 2026-12-10 (Crédito USD: TIR de los Globales de Argentina con su cronograma; encabezados del ranking)
 - **Globales de Argentina 2020** (GD29, GD30, GD35, GD38, GD41, GD46): onvista calculaba la TIR como si fueran bullet (8,7–11,8%, duration
   de más). Ahora es cálculo propio (`api/_lib/sched.js`) con el cronograma del prospecto: cupón escalonado y amortizaciones semestrales, precio limpio
