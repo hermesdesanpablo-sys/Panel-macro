@@ -1,0 +1,68 @@
+{
+  "asOf": "2026-12-11",
+  "halfLife": 7,
+  "b1": -0.01828,
+  "b2": 1.13687,
+  "r2": {
+    "loco": 0.537,
+    "timeSplit": 0.538,
+    "locoNoHistory": 0.242,
+    "timeSplitNoHistory": 0.255
+  },
+  "n": 256,
+  "countries": [
+    "do",
+    "ar",
+    "bo",
+    "br",
+    "cl",
+    "co",
+    "cr",
+    "ec",
+    "sv",
+    "gt",
+    "hn",
+    "mx",
+    "py",
+    "pe",
+    "pa",
+    "uy"
+  ],
+  "years": [
+    2008,
+    2025
+  ],
+  "excluded": [
+    "ec-2008",
+    "ec-2009",
+    "ar-2020",
+    "ec-2020"
+  ],
+  "indicators": [
+    "debt",
+    "intRev",
+    "fb",
+    "ca",
+    "resGdp",
+    "wgi"
+  ],
+  "defaults": {
+    "ar": [
+      2001,
+      2014,
+      2020
+    ],
+    "ec": [
+      1999,
+      2008,
+      2020
+    ],
+    "uy": [
+      2003
+    ],
+    "do": [
+      2005
+    ]
+  },
+  "defaultsSource": "preliminar (registro público de defaults con acreedores comerciales posteriores a 1990; a reemplazar por BoC-BoE)"
+}
