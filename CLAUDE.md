@@ -58,7 +58,8 @@ api/_lib/sectors.js         Long/short de sectores de EE.UU. (SPDR): factores, s
 api/_lib/backtest.js        Prueba hacia atrás del modelo (55 pares, semanal, 2016–hoy; ?c=bt, caché 24 h), ratio de cobertura y prueba de reversión a la media (ADF, vida media)
 api/_lib/fedprobs.js        Probabilidades de la Fed por reunión: futuros ZQ (método FedWatch, cálculo propio) y Polymarket (API Gamma)
 api/_lib/treasury.js        Licitaciones del Tesoro: cronograma tentativo (PDF) + TreasuryDirect (anunciadas y resultados)
-api/_lib/sources/rank.js    Ranking de emisores (8 de LatAm): 5 pilares ponderados, solo datos 2025+, vs spread EMBI
+api/_lib/sources/rank.js    Ranking de emisores (8 de LatAm): 4 pilares ponderados, solo datos 2025+, vs spread justificado (fundamentos × castigo por historial)
+api/_lib/sovhist.js         Defaults soberanos (lista preliminar) y carga de historial; coeficientes en rank-model.json (scripts/fit-rank.mjs)
 api/_lib/debtcomp.js        Composición de la deuda pública (Banco Mundial QPSD): moneda, residencia del acreedor, vencimientos a 12 meses
 api/_lib/ecdebt.js          Ecuador: composición de la deuda con el Boletín de Deuda Pública del Ministerio de Economía (no reporta a QPSD)
 src/App.jsx                 Tabs, carga en paralelo de todos los países, modo ?mock=1
@@ -235,12 +236,19 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   (ingresos) para intereses/recaudación; BoC-BoE Sovereign Default Database (`bankofcanada.ca/wp-content/uploads/2026/10/BoC-BoE-Database-2026.xlsx`,
   hoja 2 "Debt_2026.csv": monto en default en USD M por país, año y acreedor; usar umbral de monto: Perú arrastra montos chicos de la era Brady).
 - Sin fuente gratuita: calificaciones crediticias (pagas); base de tenedores del FMI (Arslanalp-Tsuda) sin descarga actualizada.
-- Ranking (`rank.js`): universo AR BR CL CO MX PE UY EC; pesos fiscal 25 / composición 25 / externo 20 / institucional 15 / historial 15
+- Ranking (`rank.js`): universo AR BR CL CO MX PE UY EC; pesos fiscal 25 / composición 25 / externo 20 / institucional 15
   (Hermes, 20-nov-2026). **Regla: solo datos con fecha ≥ 2025** (`MIN_YEAR`); sin dato reciente el indicador queda vacío. Min–max contra el
-  grupo (≥3 países con dato). Historial: años desde el último año con ≥ USD 1.000 M en default comercial (bonos, préstamos, deuda local, otros
-  privados), tope 30; los atrasos con "otros acreedores oficiales" no cuentan (BR 2022, MX 2024 no son defaults de mercado).
-  La URL de la base BoC-BoE cambia cada año (`BOC_URL`): actualizarla con cada edición (sale en octubre). Desde dic-2026 el servidor del Banco
-  de Canadá responde 403 a descargas automáticas (Akamai): no se elude; la planilla la baja Hermes desde el navegador.
+  grupo (≥3 países con dato).
+- Historial de pago (11-dic-2026): ya no es pilar, es un castigo sobre el spread justificado. ln s = a + b1·puntaje + b2·h, h = Σ 0,5^((año − default)/vida media).
+  b1, b2 y la vida media salen de `scripts/fit-rank.mjs` → `api/_lib/rank-model.json`: panel de 16 países del EMBI 2008–2025 (log spread menos el promedio
+  del año; puntaje de pesos fijos con deuda, intereses/ingresos, resultado, cuenta corriente, reservas y WGI; sin composición por falta de historia;
+  se excluyen ec-2008/09, ar-2020, ec-2020 con los bonos en default). Vida media por validación dejando un país afuera (3–50 años): 20 años, ×2,0 por un
+  default reciente; R² fuera de muestra 0,24 → 0,57 (la curva es casi plana entre 10 y 50 años). `a` se ancla al grupo de hoy (`justifiedSpreads`).
+  Defaults en `api/_lib/sovhist.js` (`DEFAULT_EVENTS`): **lista preliminar** (AR 2001/2014/2020, EC 1999/2008/2020, DO 2005). Uruguay 2003 no cuenta (Hermes: canje con default
+  selectivo, sin impacto en la deuda). Reemplazar por la base
+  BoC-BoE cuando Hermes pase la planilla (umbral ≥ USD 1.000 M, solo acreedores comerciales: BR 2022 y MX 2024 con "otros oficiales" no cuentan;
+  `parseDefaults` ya la lee) y volver a correr `fit-rank.mjs`. El servidor del Banco de Canadá responde 403 a descargas automáticas (Akamai):
+  no se elude, ni desde Vercel ni con la acción de GitHub; la URL cambia con cada edición (octubre).
   Fuentes lentas del ranking: `withRetry` (util.js) + `lastGood` (store.js): último dato bueno 30 días si no responden a tiempo.
 
 ### Notas de Chile (BCCh BDE)

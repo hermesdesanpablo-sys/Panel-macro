@@ -250,7 +250,7 @@ export function ScoreSpreadChart({ points, fit, height = 320 }) {
           tickFormatter={(v) => `${fmtNum(v, 0)}`} label={{ value: 'Spread EMBI (pb)', angle: -90, position: 'insideLeft', fill: 'var(--text-muted)', fontSize: 11 }} />
         <Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ active, payload }) => {
           const p = active && payload?.find((x) => x.payload?.name)?.payload;
-          return p ? <div className="tip"><div className="tip-date">{p.name}</div><div className="tip-row">Puntaje {fmtNum(p.score, 0)} · spread {fmtNum(p.spread, 0)} pb</div></div> : null;
+          return p ? <div className="tip"><div className="tip-date">{p.name}</div><div className="tip-row">Puntaje {fmtNum(p.score, 0)} · spread {fmtNum(p.raw ?? p.spread, 0)} pb{p.mult > 1.005 ? ` (÷ ${fmtNum(p.mult, 2)} por historial = ${fmtNum(p.spread, 0)})` : ''}</div></div> : null;
         }} />
         {fit && <Line data={curve} dataKey="fit" type="monotone" stroke="var(--text-muted)" strokeDasharray="5 4" dot={false} isAnimationActive={false} name="Spread que justifican los fundamentos" />}
         <Scatter data={points} dataKey="spread" shape={<Label />} isAnimationActive={false} />

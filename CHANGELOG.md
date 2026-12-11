@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.33.0 — 2026-12-11 (Ranking: historial de pago como castigo estimado en panel)
+- **El historial de pago deja de ser un pilar (15%)** y pasa a ser un multiplicador del spread justificado: ln s = a + b₁·puntaje + b₂·h, con
+  h = Σ 0,5^((año − año del default)/vida media). Pilares: fiscal 25 / composición 25 / externo 20 / institucional 15 (re-ponderados).
+- Coeficientes estimados en panel (`scripts/fit-rank.mjs` → `api/_lib/rank-model.json`): 16 países del EMBI, 2008–2025, 256 observaciones,
+  log del spread menos el promedio de cada año. Vida media elegida por validación dejando un país afuera: **20 años** (de 10 a 50 años el ajuste es casi
+  igual); un default reciente multiplica el spread por 2,0. R² fuera de muestra: 0,24 → 0,57 (dejando un país afuera) y 0,25 → 0,54 (2008–16 → 2017–25).
+- Castigo hoy: Argentina ×3,85, Ecuador ×3,46; el resto ×1. Uruguay 2003 no se castiga (Hermes: canje con default selectivo, sin impacto en la deuda);
+  con Uruguay en la lista la vida media elegida era 7 años. Nueva columna "Castigo por historial" con los años de default; el gráfico
+  divide el spread por el castigo para compararlo con la recta de fundamentos.
+- Defaults: **lista preliminar** (registro público, acreedores comerciales, desde 1990) en `api/_lib/sovhist.js`, a reemplazar por la base BoC-BoE
+  cuando llegue la planilla. Se dejó de intentar bajarla en cada consulta (el Banco de Canadá responde 403).
+- Verificado: `npm test` OK (historyLoad, justifiedSpreads, castigo y pesos); `npm run build` OK; ranking con datos reales.
+
 ## 0.32.3 — 2026-12-11 (Ranking: fuentes lentas con reintento y último dato bueno)
 - Composición de la deuda (QPSD, 14 consultas secuenciales al Banco Mundial), WGI, reservas, FMI y Ecuador fallaban de a ratos por timeout.
   Ahora: un reintento por consulta (timeout 20–25 s) y, si igual no responde, se usa el último dato bueno guardado (`lastGood` en store.js,

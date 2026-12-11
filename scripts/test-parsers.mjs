@@ -176,8 +176,9 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     const byId = Object.fromEntries(p.countries.map((c) => [c.id, c]));
     if (p.countries.length !== 8) problems.push(`ranking: ${p.countries.length} países (esperados 8)`);
     if (p.countries.some((c) => c.total == null || c.total < 0 || c.total > 100)) problems.push('ranking: total fuera de 0–100');
-    if (byId.ar?.raw.yearsNoDefault !== 0 || byId.ec?.raw.yearsNoDefault !== 5 || byId.uy?.raw.yearsNoDefault !== 22 || byId.pe?.raw.yearsNoDefault !== 30 || byId.br?.raw.yearsNoDefault !== 30)
-      problems.push('ranking: años sin default mal calculados (umbral o acreedores oficiales)');
+    if (!(byId.ar?.hist.mult > 2 && byId.ec?.hist.mult > 2 && byId.br?.hist.mult === 1 && byId.uy?.hist.mult === 1))
+      problems.push('ranking: castigo por historial mal calculado');
+    if (p.pillars.some((x) => x.key === 'hist') || p.pillars.reduce((s, x) => s + x.weight, 0) !== 85) problems.push('ranking: el historial ya no es un pilar');
     if (byId.cl?.raw.extShare != null) problems.push('ranking: Chile no debería usar la residencia del acreedor');
     if (byId.ec?.raw.fxShare !== 100 || byId.ec?.coverage !== 100) problems.push('ranking: Ecuador debería usar su dato propio (dolarizado = 100% en ME)');
     if (!p.fit || p.countries.some((c) => c.spread != null && c.spreadFit == null)) problems.push('ranking: falta el ajuste contra el spread');
@@ -294,7 +295,14 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
 }
 // Ranking: puntaje min-max contra el grupo y ajuste del spread.
 {
-  const { scoreIndicator, fitSpreads } = await import('../api/_lib/sources/rank.js');
+  const { scoreIndicator, fitSpreads, justifiedSpreads } = await import('../api/_lib/sources/rank.js');
+  const { historyLoad } = await import('../api/_lib/sovhist.js');
+  assert.equal(historyLoad([2016], 2026, 10), 0.5, 'historyLoad: vida media');
+  assert.equal(historyLoad([2026, 2030], 2026, 10), 0, 'historyLoad: solo defaults anteriores');
+  // Spreads generados con b1 = −0,02 y b2 = 1: el justificado los reproduce y el default reciente pesa ×e.
+  const pts = [0, 25, 50, 75, 100].map((x, i) => ({ id: String(i), score: x, h: i === 0 ? 1 : 0, spread: 500 * Math.exp(-0.02 * x + (i === 0 ? 1 : 0)) }));
+  const j = justifiedSpreads(pts, { b1: -0.02, b2: 1 });
+  assert.ok(pts.every((p) => Math.abs(j.fitted[p.id] / p.spread - 1) < 1e-9) && Math.abs(j.r2 - 1) < 1e-9, 'justifiedSpreads');
   assert.deepEqual(scoreIndicator({ a: 10, b: 20, c: 30 }, 'low'), { a: 100, b: 50, c: 0 });
   assert.deepEqual(scoreIndicator({ a: 10, b: 20 }, 'high'), {}, 'con menos de 3 países no se puntúa');
   const f = fitSpreads([0, 25, 50, 75, 100].map((x, i) => ({ id: String(i), score: x, spread: 1000 * Math.exp(-0.03 * x) })));

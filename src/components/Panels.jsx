@@ -2060,7 +2060,6 @@ const fmtRaw = (I, v) => {
   if (v == null || !Number.isFinite(v)) return '—';
   if (I.key === 'fxDebtRes') return `${fmtNum(v, 2)}×`;
   if (I.key === 'wgi') return sign(v, 2);
-  if (I.key === 'yearsNoDefault') return fmtNum(v, 0);
   return `${I.key === 'fb' || I.key === 'ca' ? sign(v, 1) : fmtNum(v, 1)}`;
 };
 
@@ -2068,7 +2067,9 @@ export function RankPanel({ data, state }) {
   if (!data) return <section className="card"><h3>Ranking de emisores</h3><div className="empty">{state && state !== 'loading' ? `Error: ${state}` : 'Cargando ranking…'}</div></section>;
   const C = data.countries || [];
   const P = data.pillars || [];
-  const pts = C.filter((c) => c.total != null && c.spread != null).map((c) => ({ name: c.name, score: c.total, spread: c.spread }));
+  // En el gráfico, el spread se divide por el castigo por historial: así se compara solo contra la recta de fundamentos.
+  const pts = C.filter((c) => c.total != null && c.spread != null).map((c) => ({ name: c.name, score: c.total, spread: c.spread / (c.hist?.mult || 1), raw: c.spread, mult: c.hist?.mult }));
+  const M = data.model;
   return (
     <>
       <Errors errors={data.errors} />
@@ -2077,7 +2078,8 @@ export function RankPanel({ data, state }) {
         <p className="lead small">
           Puntaje 0–100 por pilar contra el grupo (100 = el mejor de los 8, 0 = el peor) y total ponderado: {P.map((p) => `${p.label.toLowerCase()} ${p.weight}%`).join(', ')}.
           Solo datos {data.year} o posteriores: si un país no tiene dato reciente, el indicador queda vacío (no se rellena con datos viejos).
-          Al lado, el spread EMBI y el que "justifican" los fundamentos según la relación entre puntaje y spread de los 8 países.
+          Al lado, el spread EMBI y el que "justifican" los fundamentos y el historial de pago, con una relación estimada en panel
+          ({M ? `${M.countries} países del EMBI, ${M.years[0]}–${M.years[1]}` : 'panel'}): el historial no es un pilar sino un multiplicador del spread.
         </p>
         {data.stale?.length > 0 && (
           <p className="small muted">
@@ -2090,6 +2092,7 @@ export function RankPanel({ data, state }) {
               <tr>
                 <th className="num">#</th><th style={{ textAlign: 'left' }}>País</th><th style={{ textAlign: 'left' }}>Total</th>
                 {P.map((p) => <th key={p.key} style={{ textAlign: 'left' }}>{p.label} <span className="muted">{p.weight}%</span></th>)}
+                <th className="num">Castigo por historial</th>
                 <th className="num">Spread EMBI (pb)</th><th className="num">Justificado (pb)</th><th className="num">Diferencia (pb)</th>
               </tr>
             </thead>
@@ -2100,6 +2103,10 @@ export function RankPanel({ data, state }) {
                   <td><span className="cell-flag"><Flag id={RANK_FLAG[c.id]} /> {c.name}{c.coverage < 100 ? ' ‡' : ''}</span></td>
                   <td><ScoreBar v={c.total} strong /></td>
                   {P.map((p) => <td key={p.key}><ScoreBar v={c.pillars[p.key]} /></td>)}
+                  <td className="num" title={c.hist?.events?.length ? `Defaults con acreedores comerciales: ${c.hist.events.join(', ')}` : 'Sin defaults con acreedores comerciales desde 1990'}>
+                    {c.hist?.mult == null ? '—' : c.hist.mult < 1.005 ? <span className="muted">×1,00</span> : `×${fmtNum(c.hist.mult, 2)}`}
+                    {c.hist?.events?.length > 0 && <span className="sub"> {c.hist.events.map((y) => `'${String(y).slice(2)}`).join(' ')}</span>}
+                  </td>
                   <td className="num">{c.spread == null ? '—' : fmtNum(c.spread, 0)}</td>
                   <td className="num muted">{c.spreadFit == null ? '—' : fmtNum(c.spreadFit, 0)}</td>
                   <td className={`num ${c.spreadGap == null ? '' : c.spreadGap > 0 ? 'mk-pos' : 'mk-neg'}`}>
@@ -2112,9 +2119,15 @@ export function RankPanel({ data, state }) {
         </div>
         <div className="card-foot">
           <span>
-            Diferencia = spread actual − spread que justifican los fundamentos (ajuste log-lineal del spread contra el puntaje de los 8 países;
-            R² {data.fit?.r2 != null ? fmtNum(data.fit.r2, 2) : 'n/d'}). Positiva (verde): paga más de lo que justifican sus fundamentos (relativamente barato);
-            negativa (rojo): paga menos (caro). Es orientativo: con 8 países la relación es frágil y no incluye calificaciones, liquidez ni factores políticos.
+            Justificado = exp(a + b₁·puntaje + b₂·h): b₁ y b₂ salen de un ajuste en panel del log del spread EMBI (menos el promedio de cada año)
+            contra el puntaje de fundamentos y la carga de historial h = Σ 0,5^((año − año del default)/{M?.halfLife ?? '—'}), con vida media de {M?.halfLife ?? '—'} años
+            elegida por validación cruzada. Castigo = exp(b₂·h): un default reciente multiplica el spread por {M ? fmtNum(Math.exp(M.b2), 1) : '—'} y el efecto
+            se reduce a la mitad cada {M?.halfLife ?? '—'} años. Validación (R² fuera de muestra, dejando un país afuera / 2008–16 → 2017–25):
+            {M ? ` ${fmtNum(M.r2.loco, 2)} / ${fmtNum(M.r2.timeSplit, 2)} con historial, contra ${fmtNum(M.r2.locoNoHistory, 2)} / ${fmtNum(M.r2.timeSplitNoHistory, 2)} solo con fundamentos` : ' n/d'}.
+            El nivel a se ancla al grupo de hoy (R² de los 8 países: {data.fit?.r2 != null ? fmtNum(data.fit.r2, 2) : 'n/d'}).
+            Diferencia positiva (verde): paga más de lo que justifican fundamentos e historial (relativamente barato); negativa (rojo): paga menos (caro).
+            Lista de defaults {M?.defaultsSource ?? 'preliminar'}. Orientativo: no incluye calificaciones, liquidez ni factores políticos; en el panel
+            no entra la composición de la deuda (sin historia suficiente).
             {C.some((c) => c.coverage < 100) ? ` ‡ ${C.filter((c) => c.coverage < 100).map((c) => `${c.name}: total sobre ${c.coverage}% de los pesos (falta ${P.filter((p) => c.pillars[p.key] == null).map((p) => p.label.toLowerCase()).join(', ')})`).join('; ')}.` : ''}
           </span>
           <Source source="Cálculo propio" url={data.sources?.embi} />
@@ -2125,7 +2138,8 @@ export function RankPanel({ data, state }) {
         <h3>Fundamentos vs spread</h3>
         <ScoreSpreadChart points={pts} fit={data.fit} height={340} />
         <div className="card-foot">
-          <span>Puntos por encima de la línea punteada: pagan más spread del que justifican sus fundamentos. Spread en escala logarítmica. EMBI al {fmtDate(C.find((c) => c.spreadDate)?.spreadDate)}.</span>
+          <span>Spread dividido por el castigo por historial (Argentina y Ecuador quedan más abajo que su spread de mercado). Puntos por encima de la línea punteada:
+            pagan más spread del que justifican fundamentos e historial. Escala logarítmica. EMBI al {fmtDate(C.find((c) => c.spreadDate)?.spreadDate)}.</span>
           <Source source="J.P. Morgan EMBI vía BCRD" url={data.sources?.embi} />
         </div>
       </section>
@@ -2166,14 +2180,11 @@ export function RankPanel({ data, state }) {
             central; Chile: presupuestario central y sin residencia del acreedor por dato no creíble; Ecuador: Boletín de Deuda Pública del
             Ministerio de Economía, dolarizado = 100% en una moneda que no emite); Banco Mundial
             (reservas {data.year}); WGI {data.year} (promedio de efectividad del gobierno, Estado de derecho, control de la corrupción, calidad
-            regulatoria, estabilidad política y voz); BoC-BoE Sovereign Default Database 2026: años desde el último año con más de
-            USD {fmtNum(data.defaultThreshold, 0)} M en default con acreedores comerciales (bonos, bancos, deuda local), tope 30. Argentina figura
-            en default en 2025 por los holdouts de 2001 todavía impagos (USD {fmtNum(C.find((c) => c.id === 'ar')?.meta.lastDefaultAmount ?? 0, 0)} M).
-            No se usa la deuda externa de corto plazo / reservas porque el último dato es 2024.
+            regulatoria, estabilidad política y voz). El historial de pago va aparte, como castigo sobre el spread. No se usa la deuda externa de corto plazo / reservas porque el último dato es 2024.
           </span>
           <span>
             <Source source="FMI WEO" url={data.sources?.weo} /> · <Source source="Banco Mundial QPSD" url={data.sources?.qpsd} /> ·{' '}
-            <Source source="WGI" url={data.sources?.wgi} /> · <Source source="BoC-BoE" url={data.sources?.boc} />
+            <Source source="WGI" url={data.sources?.wgi} />
           </span>
         </div>
       </details>
