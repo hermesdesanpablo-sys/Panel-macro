@@ -26,6 +26,7 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
     if (!p.gauge || p.gauge.parts.length !== 5 || p.gauge.value < 0 || p.gauge.value > 100) problems.push('mkt: índice de condiciones');
     if (p.credit.some((c) => c.last < 10)) problems.push('mkt: spreads no pasados a pb');
     if (p.charts.some((c) => !c.data.length || c.lines.length > 3)) problems.push('mkt: gráfico vacío o con más de 3 series');
+    if (p.funding?.length !== 8 || p.funding.find((f) => f.key === 'res')?.last > 10000) problems.push('mkt: financiamiento (filas o reservas en USD miles de millones)');
     if (p.vixCurve.length !== 4 || p.vixCurve.some((x) => x.now == null)) problems.push('mkt: curva del VIX');
     console.log(`${problems.length ? '✗' : '✓'} mkt: estrés ${p.gauge?.value.toFixed(0)} (${p.gauge?.label})`);
     problems.forEach((x) => console.log('    ' + x));
@@ -306,7 +307,9 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
 }
 // Condiciones de mercado: percentil, semanas y variaciones.
 {
-  const { percentile, weekly, metric } = await import('../api/_lib/sources/mkt.js');
+  const { percentile, weekly, metric, spreadOf, weeklyMax } = await import('../api/_lib/sources/mkt.js');
+  assert.deepEqual(spreadOf([{ d: '2026-01-05', v: 4.2 }, { d: '2026-01-06', v: 4.3 }], [{ d: '2026-01-02', v: 4.15 }]).map((p) => Math.round(p.v * 100)), [5, 15], 'spreadOf: último dato disponible del piso');
+  assert.deepEqual(weeklyMax([{ d: '2026-01-05', v: 1 }, { d: '2026-01-06', v: 9 }, { d: '2026-01-07', v: 2 }]), [{ d: '2026-01-05', v: 9 }], 'weeklyMax');
   const days = Array.from({ length: 41 }, (_, i) => ({ d: new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10), v: i }));
   assert.equal(percentile(days), 100, 'percentil del máximo');
   assert.equal(percentile([...days, { d: '2026-02-20', v: -1 }]), 0, 'percentil del mínimo');

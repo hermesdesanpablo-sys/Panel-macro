@@ -41,7 +41,7 @@ api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): rea
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
-api/_lib/sources/mkt.js     Condiciones de mercado (?c=mkt): spreads ICE BofA y Baa (FRED), volatilidad implícita Cboe/ICE (Yahoo), NFCI/St. Louis/prima por plazo (FRED), RSP/IWM/QQQ vs SPY
+api/_lib/sources/mkt.js     Condiciones de mercado (?c=mkt): spreads ICE BofA y Baa (FRED), volatilidad implícita Cboe/ICE (Yahoo), NFCI/St. Louis/prima por plazo (FRED), financiamiento de corto plazo (SOFR − IORB, repo de la Fed, reservas), RSP/IWM/QQQ vs SPY
 api/_lib/cot.js             CFTC Commitments of Traders: posicionamiento especulativo (monedas, Tesoro, índices, commodities) en Agenda → Posicionamiento (?c=cot)
 api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
 scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
@@ -387,6 +387,11 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - Índice propio "Condiciones hoy" (`stressGauge`): promedio de percentiles de Baa, VIX, MOVE, NFCI y St. Louis (todas con ≥10 años); < 33 holgadas,
   > 67 tensas. Los spreads ICE no entran (ventana de 3 años: el high yield en p98 de 3 años es p7 del Baa desde 2000, 15-dic-2026).
 - Amplitud: cocientes de rendimiento total RSP/SPY, IWM/SPY y QQQ/SPY, base 100 hace 10 años.
+- Financiamiento de corto plazo (FRED, desde 2018): SOFR, SOFR99 y EFFR contra el piso de la Fed (IOER hasta el 28-jul-2021, IORB desde el 29;
+  `spreadOf` toma el último dato del piso a cada fecha), papel comercial financiero 3M (DCPF3M) − letra 3M (DTB3), uso del repo de la Fed (RPONTTLD:
+  operaciones temporales hasta 2021, ventanilla permanente SRF después; sin percentil, se cuentan días con uso en 90), ON RRP (RRPONTSYD),
+  reservas (WRESBAL) y cuenta del Tesoro (WTREGEN) en USD miles de millones. Gráficos con máximo semanal (`weeklyMax`) para no esconder picos.
+  No entra en "Condiciones hoy" (historia desde 2018, no 10 años).
 
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,

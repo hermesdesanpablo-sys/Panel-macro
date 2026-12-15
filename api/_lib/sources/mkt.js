@@ -40,6 +40,9 @@ export const FCI = [
   { key: 'real10', id: 'DFII10', label: 'Tasa real 10 años (TIPS)', unit: '%' },
   { key: 'be10', id: 'T10YIE', label: 'Inflación implícita 10 años', unit: '%' },
 ];
+// Financiamiento de corto plazo en dólares (desde 2018, cuando empieza el SOFR). Las tasas sobre reservas: IOER hasta el 28-jul-2021, IORB desde el 29.
+export const FUNDING_IDS = ['SOFR', 'SOFR99', 'EFFR', 'IORB', 'IOER', 'DCPF3M', 'DTB3', 'RPONTTLD', 'RRPONTSYD', 'WRESBAL', 'WTREGEN'];
+
 export const CONC = [
   { key: 'rsp', a: 'RSP', b: 'SPY', label: 'S&P 500 equiponderado / ponderado (RSP/SPY)' },
   { key: 'iwm', a: 'IWM', b: 'SPY', label: 'Russell 2000 / S&P 500 (IWM/SPY)' },
@@ -80,6 +83,21 @@ export function metric(series, { scale = 1, chg = 'diff', from, stress = false }
     spark: weekly(s.filter((x) => x.d >= back(p.d, 365))),
   };
 }
+/** Diferencia a − b en cada fecha de a (b: último dato disponible a esa fecha). */
+export function spreadOf(a, b) {
+  return a.map((p) => ({ d: p.d, v: p.v - (valueAt(b, p.d)?.v ?? NaN) })).filter((p) => Number.isFinite(p.v));
+}
+/** Máximo de cada semana: en financiamiento importan los picos (sep-2019, fin de trimestre), que la última observación de la semana esconde. */
+export function weeklyMax(series) {
+  const out = [];
+  for (const p of series) {
+    const wk = Math.floor((Date.parse(p.d) / 864e5 + 3) / 7);
+    if (out.length && out.at(-1).wk === wk) { if (p.v > out.at(-1).v) out[out.length - 1] = { ...p, wk, d: out.at(-1).d }; }
+    else out.push({ ...p, wk });
+  }
+  return out.map(({ d, v }) => ({ d, v }));
+}
+
 /** Une series en filas {d, k1, k2…} (solo fechas donde hay al menos una), para los gráficos. */
 function join(map) {
   const by = new Map();
@@ -110,6 +128,7 @@ export default async function mkt() {
     {
       ...Object.fromEntries(CREDIT.map((c) => [`FRED ${c.id}`, () => fred(c.id, c.long ? new Date('2000-01-01') : since(4))])),
       ...Object.fromEntries(FCI.map((c) => [`FRED ${c.id}`, () => fred(c.id, new Date('2000-01-01'))])),
+      ...Object.fromEntries(FUNDING_IDS.map((id) => [`FRED ${id}`, () => fred(id, new Date('2018-01-01'))])),
       ...Object.fromEntries(VOL.map((v) => [`Yahoo ${v.t}`, () => yahooSeries(v.t, '10y')])),
       ...Object.fromEntries([...new Set(CONC.flatMap((c) => [c.a, c.b]))].map((t) => [`Yahoo ${t}`, () => yahooSeries(t, '10y')])),
     },
@@ -138,6 +157,34 @@ export default async function mkt() {
     const base = r[0].v;
     const idx = r.map((p) => ({ d: p.d, v: (p.v / base) * 100 }));
     return { ...c, unit: 'ratio', source: 'Yahoo (con dividendos)', url: YAHOO_URL(c.a), ...metric(idx, { chg: 'pct' }), y3: (() => { const b3 = valueAt(idx, back(idx.at(-1).d, 1095))?.v; return b3 ? (idx.at(-1).v / b3 - 1) * 100 : null; })(), series: weekly(idx) };
+  }).filter(Boolean);
+
+  // Financiamiento de corto plazo: spreads contra el piso de la Fed (tasa sobre reservas) y uso de las facilidades de la Fed.
+  const F = (id) => d[`FRED ${id}`] || [];
+  const floor = [...F('IOER').filter((p) => p.d < '2021-07-29'), ...F('IORB')];
+  const bn = (s, k) => s.map((p) => ({ d: p.d, v: p.v / k }));
+  const used90 = F('RPONTTLD').filter((p) => p.d >= back(F('RPONTTLD').at(-1)?.d || iso(now), 90) && p.v > 0);
+  const fundDefs = [
+    { key: 'sofr', label: 'SOFR − tasa sobre reservas (IORB)', unit: 'pb', stress: true, s: floor.length ? spreadOf(F('SOFR'), floor) : [], scale: 100, url: FRED_URL('SOFR'),
+      note: 'SOFR = tasa de repo a un día con bonos del Tesoro. Por encima de la tasa que paga la Fed por las reservas = escasean las reservas (sep-2019: +300 pb).' },
+    { key: 'sofr99', label: 'SOFR percentil 99 − IORB', unit: 'pb', stress: true, s: floor.length ? spreadOf(F('SOFR99'), floor) : [], scale: 100, url: FRED_URL('SOFR99'),
+      note: 'Las operaciones más caras del día: muestra tensión en una parte del mercado antes que el promedio.' },
+    { key: 'effr', label: 'Fed funds efectiva − IORB', unit: 'pb', stress: true, s: floor.length ? spreadOf(F('EFFR'), floor) : [], scale: 100, url: FRED_URL('EFFR') },
+    { key: 'cp', label: 'Papel comercial financiero 3 meses − letra 3 meses', unit: 'pb', stress: true, s: spreadOf(F('DCPF3M'), F('DTB3')), scale: 100, url: FRED_URL('DCPF3M'),
+      note: 'Lo que pagan los bancos y financieras por fondearse a 3 meses sin garantía, sobre el Tesoro.' },
+    { key: 'srf', label: 'Repo de la Fed (ventanilla permanente), uso', unit: 'bn', stress: true, s: F('RPONTTLD'), noPct: true, url: FRED_URL('RPONTTLD'),
+      note: `USD miles de millones. Uso > 0 = algún banco no consiguió fondos en el mercado a la tasa de la Fed. Días con uso en los últimos 90: ${used90.length}.` },
+    { key: 'rrp', label: 'Repo inverso de la Fed (ON RRP), saldo', unit: 'bn', s: F('RRPONTSYD'), url: FRED_URL('RRPONTSYD'),
+      note: 'USD miles de millones. Liquidez sobrante estacionada en la Fed: cuanto más baja, menos colchón antes de que se achiquen las reservas.' },
+    { key: 'res', label: 'Reservas de los bancos en la Fed', unit: 'bn', s: bn(F('WRESBAL'), 1000), url: FRED_URL('WRESBAL'), note: 'USD miles de millones, semanal.' },
+    { key: 'tga', label: 'Cuenta del Tesoro en la Fed (TGA)', unit: 'bn', s: bn(F('WTREGEN'), 1000), url: FRED_URL('WTREGEN'),
+      note: 'USD miles de millones, semanal. Cuando sube (el Tesoro recauda o emite más de lo que gasta), drena reservas de los bancos.' },
+  ];
+  const sofrSpread = floor.length ? spreadOf(F('SOFR'), floor) : [];
+  const peak = sofrSpread.reduce((m, p) => (!m || p.v > m.v ? p : m), null);
+  const funding = fundDefs.map(({ s: ser, scale = 1, noPct, ...f }) => {
+    const m = ser.length ? metric(ser, { scale, stress: !!f.stress }) : null;
+    return m && { ...f, source: 'Fed de Nueva York y Fed vía FRED', ...m, pct: noPct ? null : m.pct };
   }).filter(Boolean);
 
   // Curva del VIX hoy y hace un mes; contango = VIX 3 meses / VIX > 1 (lo normal); < 1 = invertida (estrés de corto plazo).
@@ -170,6 +217,14 @@ export default async function mkt() {
       data: join({ nfci: fs('NFCI'), anfci: fs('ANFCI'), stlfsi: fs('STLFSI4') }) },
     { id: 'rates', title: 'Prima por plazo y tasa real a 10 años (%)', unit: '%', lines: [{ key: 'tp', label: 'Prima por plazo' }, { key: 'real', label: 'Tasa real (TIPS)' }],
       data: join({ tp: weekly(cut(fs('THREEFYTP10'), 10)), real: weekly(cut(fs('DFII10'), 10)) }) },
+    { id: 'funding', title: 'SOFR contra la tasa sobre reservas de la Fed (pb, máximo de cada semana, 3 años)', unit: ' pb',
+      lines: [{ key: 'sofr', label: 'SOFR − IORB' }, { key: 'sofr99', label: 'SOFR p99 − IORB' }],
+      data: join({ sofr: weeklyMax(pb(cut(spreadOf(F('SOFR'), floor), 3))), sofr99: weeklyMax(pb(cut(spreadOf(F('SOFR99'), floor), 3))) }) },
+    { id: 'liq', title: 'Reservas bancarias, repo inverso y cuenta del Tesoro en la Fed (USD miles de millones)', unit: '',
+      lines: [{ key: 'res', label: 'Reservas' }, { key: 'rrp', label: 'Repo inverso (ON RRP)' }, { key: 'tga', label: 'Cuenta del Tesoro' }],
+      data: bn(F('WRESBAL'), 1000).map((p) => ({ d: p.d, res: p.v, rrp: valueAt(F('RRPONTSYD'), p.d)?.v ?? null, tga: (valueAt(F('WTREGEN'), p.d)?.v ?? NaN) / 1000 })) },
+    { id: 'srf', title: 'Uso del repo de la Fed (USD miles de millones, máximo de cada semana)', unit: '', lines: [{ key: 'srf', label: 'Repo de la Fed' }],
+      data: join({ srf: weeklyMax(F('RPONTTLD')) }) },
     { id: 'conc', title: 'Amplitud: cocientes contra el S&P 500 (10 años, base 100)', unit: '', lines: conc.map((c) => ({ key: c.key, label: c.label.replace(/ \(.*\)$/, '') })),
       data: join(Object.fromEntries(conc.map((c) => [c.key, c.series]))) },
   ];
@@ -177,7 +232,8 @@ export default async function mkt() {
   return {
     id: 'mkt',
     name: 'Condiciones de mercado',
-    gauge, credit, vol, fci, conc, vixCurve,
+    gauge, credit, vol, fci, funding, conc, vixCurve,
+    sofrPeak: peak && { d: peak.d, v: peak.v * 100 },
     vixTerm: term.length ? { last: term.at(-1).v, date: term.at(-1).d, pct: percentile(term, tenY) } : null,
     charts,
     errors,
