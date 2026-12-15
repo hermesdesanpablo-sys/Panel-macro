@@ -21,6 +21,17 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   out[id] = { ...p, updatedAt: new Date().toISOString(), mock: true };
   const missing = (p.kpis || []).filter((k) => k.value == null && k.source !== 'Pendiente').map((k) => k.label);
   const problems = [...p.errors.map((e) => `${e.source}: ${e.message}`), ...missing.map((m) => `KPI vacío: ${m}`)];
+  if (id === 'mkt') {
+    if (p.credit.length !== 7 || p.vol.length !== 9 || p.fci.length !== 6 || p.conc.length !== 3) problems.push(`mkt: filas ${p.credit.length}/${p.vol.length}/${p.fci.length}/${p.conc.length}`);
+    if (!p.gauge || p.gauge.parts.length !== 5 || p.gauge.value < 0 || p.gauge.value > 100) problems.push('mkt: índice de condiciones');
+    if (p.credit.some((c) => c.last < 10)) problems.push('mkt: spreads no pasados a pb');
+    if (p.charts.some((c) => !c.data.length || c.lines.length > 3)) problems.push('mkt: gráfico vacío o con más de 3 series');
+    if (p.vixCurve.length !== 4 || p.vixCurve.some((x) => x.now == null)) problems.push('mkt: curva del VIX');
+    console.log(`${problems.length ? '✗' : '✓'} mkt: estrés ${p.gauge?.value.toFixed(0)} (${p.gauge?.label})`);
+    problems.forEach((x) => console.log('    ' + x));
+    fails += problems.length;
+    continue;
+  }
   if (id === 'sust') {
     if (p.countries.length < 10) problems.push(`solo ${p.countries.length} países`);
     // Identidad de las tres brechas: cuenta corriente = fiscal + privada, en todos los años con dato.
@@ -292,6 +303,18 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const young = wpeQuality({ etf: 'XLC', date: '2026-11-19', history: months(240, (i) => 10 + Math.sin(i)) });
   assert.ok(young.y5.ok && !young.y10.ok && young.y10.preLaunch, 'ventana anterior al lanzamiento no detectada');
   console.log('✓ wpeQuality');
+}
+// Condiciones de mercado: percentil, semanas y variaciones.
+{
+  const { percentile, weekly, metric } = await import('../api/_lib/sources/mkt.js');
+  const days = Array.from({ length: 41 }, (_, i) => ({ d: new Date(Date.UTC(2026, 0, 5 + i)).toISOString().slice(0, 10), v: i }));
+  assert.equal(percentile(days), 100, 'percentil del máximo');
+  assert.equal(percentile([...days, { d: '2026-02-20', v: -1 }]), 0, 'percentil del mínimo');
+  const w = weekly(days);
+  assert.ok(w.length === 6 && w[0].d === '2026-01-11' && w.at(-1).d === '2026-02-14', 'última observación de cada semana (lunes a domingo)');
+  const m = metric(days, { scale: 100 });
+  assert.ok(m.last === 4000 && m.d1 === 100 && m.m1 === 3000, 'metric: escala y variaciones');
+  console.log('✓ percentile / weekly / metric');
 }
 // Ranking: puntaje min-max contra el grupo y ajuste del spread.
 {

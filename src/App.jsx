@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNewVersion } from './version.js';
-import { CountryPanel, WorldPanel, AgendaPanel, ComparePanel, UsdPanel, SustPanel, ValPanel, RankPanel, NewsPanel, EconCalendar, SurprisePanel, CotPanel } from './components/Panels.jsx';
+import { CountryPanel, WorldPanel, AgendaPanel, ComparePanel, UsdPanel, SustPanel, ValPanel, RankPanel, NewsPanel, MktPanel, EconCalendar, SurprisePanel, CotPanel } from './components/Panels.jsx';
 import { CountryMenu } from './components/CountryMenu.jsx';
 import { POLITICAL_UNDATED } from '../api/_lib/calendar.js';
 import { fmtDate } from './format.js';
@@ -10,6 +10,7 @@ import { Flag } from './components/Flag.jsx';
 const MAIN_TABS = [
   { id: 'world', label: 'Mundo' },
   { id: 'news', label: 'Noticias' },
+  { id: 'mkt', label: 'Mercado' },
   { id: 'usd', label: 'Crédito USD' },
   { id: 'sust', label: 'Sostenibilidad' },
   { id: 'val', label: 'Valuación' },
@@ -102,7 +103,7 @@ export default function App() {
   const fetchAll = useCallback((fresh = false) => ['world', ...COUNTRIES].forEach((id) => fetchOne(id, fresh)), [fetchOne]);
   // Crédito USD cotiza ~100 bonos: se pide solo al abrir la solapa (y con Recargar si ya estaba abierta).
   useEffect(() => {
-    if (['usd', 'sust', 'val', 'news'].includes(tab) && !data[tab] && state[tab] !== 'loading') fetchOne(tab);
+    if (['usd', 'sust', 'val', 'news', 'mkt'].includes(tab) && !data[tab] && state[tab] !== 'loading') fetchOne(tab);
     // El ranking de emisores se muestra en Crédito USD: se pide junto con esa solapa.
     if (tab === 'usd' && !data.rank && state.rank !== 'loading') fetchOne('rank');
     // Calendario económico (dato vs consenso): con la Agenda.
@@ -177,7 +178,7 @@ export default function App() {
             // Con versión nueva publicada, "Recargar" recarga la página entera (código nuevo); si no, solo los datos.
             if (newVersion) { location.reload(); return; }
             checkVersion();
-            fetchAll(true); ['usd', 'sust', 'val', 'rank', 'news'].forEach((t) => data[t] && fetchOne(t, true));
+            fetchAll(true); ['usd', 'sust', 'val', 'rank', 'news', 'mkt'].forEach((t) => data[t] && fetchOne(t, true));
           }}>Recargar</button>
         </div>
       </header>
@@ -200,6 +201,8 @@ export default function App() {
           <ComparePanel countries={countries} a={cmpA} b={cmpB} setA={setCmpA} setB={setCmpB} />
         ) : tab === 'sust' && current ? (
           <SustPanel data={current} />
+        ) : tab === 'mkt' ? (
+          <MktPanel data={data.mkt} state={state.mkt} />
         ) : tab === 'news' && current ? (
           <NewsPanel data={current} />
         ) : tab === 'val' && current ? (

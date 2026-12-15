@@ -2531,3 +2531,163 @@ export function SurprisePanel() {
     </section>
   );
 }
+
+// ---------- Condiciones de mercado ----------
+/** Nivel de un percentil de estrés en palabras (nunca solo color). */
+const pctWord = (p) => (p == null ? '' : p >= 80 ? 'muy alto' : p >= 60 ? 'alto' : p > 40 ? 'medio' : p > 20 ? 'bajo' : 'muy bajo');
+/** Variación con signo y unidad; en series de estrés, rojo = más tensión, verde = menos. */
+function MkChg({ v, unit, stress, d = 0 }) {
+  if (v == null || !Number.isFinite(v)) return <span className="muted">—</span>;
+  const u = unit === 'pb' || unit === '%' ? ' pb' : unit === 'ratio' ? '%' : '';
+  const x = unit === '%' ? v * 100 : v;
+  const dd = unit === 'pb' || unit === '%' ? 0 : unit === 'ratio' ? 1 : d;
+  const r = Number(x.toFixed(dd)); // el color sigue al número que se ve: "0 pb" sin color
+  const cls = !stress || r === 0 ? '' : r > 0 ? 'mk-neg' : 'mk-pos';
+  return <span className={cls}>{sign(x, dd)}{u}</span>;
+}
+function PctBar({ v, stress }) {
+  if (v == null) return <span className="muted">—</span>;
+  return (
+    <span className="share compact" title={`Percentil ${fmtNum(v, 0)}: el dato de hoy es mayor que el ${fmtNum(v, 0)}% de la historia de la ventana`}>
+      <span className="share-track"><span className={`share-fill${stress && v >= 80 ? ' warn' : ''}`} style={{ width: `${Math.max(2, v)}%` }} /></span>
+      <span className="share-num">{fmtNum(v, 0)}</span>
+    </span>
+  );
+}
+const lastFmt = (r) => (r.unit === 'pb' ? fmtNum(r.last, 0) : r.unit === '%' ? `${fmtNum(r.last, 2)}%` : r.unit === 'idx' ? sign(r.last, 2) : fmtNum(r.last, 2));
+const sinceLbl = (r) => (r.from ? `desde ${r.from.slice(0, 4)}` : '');
+
+function MktTable({ rows, cols = ['d1', 'm1', 'm3', 'y1'], extra }) {
+  const H = { d1: '1 día', m1: '1 mes', m3: '3 meses', y1: '1 año', y3: '3 años' };
+  return (
+    <div className="tbl-wrap">
+      <table className="tbl">
+        <thead>
+          <tr>
+            <th style={{ textAlign: 'left' }}>Serie</th><th className="num">Último</th>
+            {cols.map((c) => <th key={c} className="num">{H[c]}</th>)}
+            <th style={{ textAlign: 'left' }}>Percentil</th><th style={{ minWidth: 110, textAlign: 'left' }}>12 meses</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} title={r.note}>
+              <td>
+                <a href={r.url} target="_blank" rel="noreferrer">{r.label}</a>
+                <span className="sub"> {fmtDate(r.date, false)}</span>
+              </td>
+              <td className="num">{lastFmt(r)}</td>
+              {cols.map((c) => <td key={c} className="num"><MkChg v={r[c]} unit={r.unit} stress={r.stress} d={r.unit === 'idx' ? 2 : 1} /></td>)}
+              <td><PctBar v={r.pct} stress={r.stress} /> <span className="sub">{r.stress && pctWord(r.pct)} {sinceLbl(r)}</span></td>
+              <td><Spark data={r.spark} height={28} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {extra}
+    </div>
+  );
+}
+
+export function MktPanel({ data, state }) {
+  if (!data) return <section className="card"><h3>Condiciones de mercado</h3><div className="empty">{state && state !== 'loading' ? `Error: ${state}` : 'Cargando…'}</div></section>;
+  const ch = (id) => data.charts.find((c) => c.id === id);
+  const G = data.gauge;
+  const chart = (id, note, source, url) => ch(id)?.data.length > 0 && (
+    <Card id={`mkt-${id}`} title={ch(id).title} note={note} source={source} url={url}><TimeChart chart={ch(id)} height={240} /></Card>
+  );
+  return (
+    <div className="panel">
+      <Errors errors={data.errors} />
+      <p className="lead">
+        Termómetro del mercado: crédito corporativo, volatilidad implícita, condiciones financieras y amplitud de la bolsa de EE.UU.
+        El percentil dice dónde está el dato de hoy dentro de su historia (100 = el máximo de la ventana). En las series de estrés,
+        rojo = la tensión sube y verde = baja, siempre con signo.
+      </p>
+
+      {G && (
+        <section className="card" id="mkt-gauge">
+          <h3>Condiciones hoy: <span className={G.value >= 67 ? 'mk-neg' : G.value < 33 ? 'mk-pos' : ''}>{G.label}</span> <span className="muted">({fmtNum(G.value, 0)}/100)</span></h3>
+          <div className="gauge-parts">
+            {G.parts.map((p) => (
+              <div key={p.label} className="gauge-part"><span>{p.label}</span><PctBar v={p.pct} stress /><span className="sub">{pctWord(p.pct)}</span></div>
+            ))}
+          </div>
+          <div className="card-foot">
+            <span>Cálculo propio: promedio de los percentiles de estrés con historia larga (menos de 33 = holgadas, 33–67 = normales, más de 67 = tensas).
+              Los spreads ICE de la tabla de crédito no entran: FRED solo tiene 3 años y su percentil no es comparable.</span>
+            <Source source="Cálculo propio" />
+          </div>
+        </section>
+      )}
+
+      <section className="card" id="mkt-credit">
+        <h3>Crédito corporativo (spread sobre el Tesoro, pb)</h3>
+        <MktTable rows={data.credit} />
+        <div className="card-foot">
+          <span>OAS = spread ajustado por opciones de los índices ICE BofA. FRED publica solo los últimos 3 años de ICE (licencia), así que su percentil es contra
+            ese período; para comparar con crisis anteriores, Moody's Baa − Tesoro 10 años desde 2000 (rendimiento de bonos Baa con 20 años o más).</span>
+          <Source source="ICE BofA y Moody's vía FRED" url="https://fred.stlouisfed.org/series/BAMLH0A0HYM2" />
+        </div>
+      </section>
+      <div className="grid">
+        {chart('credit', 'Últimos 3 años (lo que publica FRED). Semanal.', 'ICE BofA vía FRED', 'https://fred.stlouisfed.org/series/BAMLH0A0HYM2')}
+        {chart('baa', 'Referencias: 2008 ~600 pb, 2020 ~430 pb. Semanal.', "Moody's vía FRED", 'https://fred.stlouisfed.org/series/BAA10Y')}
+      </div>
+
+      <section className="card" id="mkt-vol">
+        <h3>Volatilidad implícita</h3>
+        <MktTable rows={data.vol} extra={data.vixCurve?.length > 0 && (
+          <>
+            <h4 className="sub-h">Curva del VIX</h4>
+            <table className="tbl" style={{ width: 'auto', minWidth: 420 }}>
+              <thead><tr><th style={{ textAlign: 'left' }}>Plazo</th>{data.vixCurve.map((x) => <th key={x.label} className="num">{x.label}</th>)}</tr></thead>
+              <tbody>
+                <tr><td>Hoy</td>{data.vixCurve.map((x) => <td key={x.label} className="num">{fmtNum(x.now, 2)}</td>)}</tr>
+                <tr><td className="muted">Hace un mes</td>{data.vixCurve.map((x) => <td key={x.label} className="num muted">{fmtNum(x.m1, 2)}</td>)}</tr>
+              </tbody>
+            </table>
+          </>
+        )} />
+        <div className="card-foot">
+          <span>
+            {data.vixTerm && <>VIX 3 meses / VIX = {fmtNum(data.vixTerm.last, 3)} ({data.vixTerm.last >= 1 ? 'curva con pendiente positiva: lo normal' : 'curva invertida: el mercado paga más por cobertura inmediata, señal de estrés de corto plazo'};
+              percentil {fmtNum(data.vixTerm.pct, 0)} de 10 años). </>}
+            Volatilidad implícita anualizada en puntos. SKEW mide cuánto se paga por cobertura contra caídas extremas (100 = sin prima). Percentil de 10 años.
+          </span>
+          <Source source="Cboe e ICE (MOVE) vía Yahoo" url="https://finance.yahoo.com/quote/%5EVIX" />
+        </div>
+      </section>
+      <div className="grid">
+        {chart('vix', null, 'Cboe vía Yahoo', 'https://finance.yahoo.com/quote/%5EVIX')}
+        {chart('term', 'Por debajo de 1: curva invertida (estrés de corto plazo).', 'Cálculo propio con Cboe vía Yahoo', 'https://finance.yahoo.com/quote/%5EVIX3M')}
+      </div>
+      {chart('move', 'Semanal.', 'ICE vía Yahoo', 'https://finance.yahoo.com/quote/%5EMOVE')}
+
+      <section className="card" id="mkt-fci">
+        <h3>Condiciones financieras y tasas largas</h3>
+        <MktTable rows={data.fci} />
+        <div className="card-foot">
+          <span>NFCI y ANFCI (Fed de Chicago) y el índice de estrés de la Fed de St. Louis son semanales y están medidos en desvíos: 0 = promedio histórico,
+            positivo = más ajustadas o con más estrés. Variaciones en desvíos; en tasas, en pb. Percentil desde 2000 (TIPS e implícita, desde 2003).</span>
+          <Source source="FRED" url="https://fred.stlouisfed.org/series/NFCI" />
+        </div>
+      </section>
+      <div className="grid">
+        {chart('fci', 'Semanal.', 'Fed de Chicago y Fed de St. Louis vía FRED', 'https://fred.stlouisfed.org/series/NFCI')}
+        {chart('rates', 'Prima por plazo: modelo Kim-Wright de la Fed. Semanal, 10 años.', 'FRED', 'https://fred.stlouisfed.org/series/THREEFYTP10')}
+      </div>
+
+      <section className="card" id="mkt-conc">
+        <h3>Amplitud y concentración de la bolsa de EE.UU.</h3>
+        <MktTable rows={data.conc} cols={['d1', 'm1', 'm3', 'y1', 'y3']} />
+        <div className="card-foot">
+          <span>Cociente de rendimiento total (con dividendos) contra el S&P 500, base 100 hace 10 años. Si RSP/SPY e IWM/SPY bajan, la suba depende de
+            pocas empresas grandes (mercado concentrado); si suben, la suba es más amplia. Variaciones en %; percentil de 10 años.</span>
+          <Source source="Yahoo Finance" url="https://finance.yahoo.com/quote/RSP" />
+        </div>
+      </section>
+      {chart('conc', null, 'Cálculo propio con Yahoo Finance', 'https://finance.yahoo.com/quote/RSP')}
+    </div>
+  );
+}
