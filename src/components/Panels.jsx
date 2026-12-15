@@ -550,20 +550,23 @@ function BondTiles({ countries, markets }) {
   );
 }
 
-/** Cuadritos chicos para un grupo (commodities, riesgo). */
-function MiniTiles({ title, items }) {
+/** Cuadritos chicos para un grupo (commodities, riesgo, sectores). `sorted`: de mayor a menor variación del día; `codes`: muestra el ticker. */
+function MiniTiles({ title, items, sorted = false, codes = false, foot }) {
+  const shown = items.filter((m) => m.perf);
+  if (sorted) shown.sort((a, b) => (b.perf.d1 ?? -Infinity) - (a.perf.d1 ?? -Infinity));
   return (
     <section className="card tv-card">
       <h3>{title}</h3>
       <div className="mini-tiles">
-        {items.filter((m) => m.perf).map((m) => (
+        {shown.map((m) => (
           <a key={m.ticker} className="mini-tile" href={yahoo(m.ticker)} target="_blank" rel="noreferrer">
-            <span className="mt-name" title={m.quoteSource}>{m.cc === 'cmd' && <CmdIcon ticker={m.ticker} size={20} />}{m.label}{m.quoteLabel && <span className="mt-src">{m.quoteLabel}</span>}</span>
+            <span className="mt-name" title={m.quoteSource}>{m.cc === 'cmd' && <CmdIcon ticker={m.ticker} size={20} />}{m.label}{codes && <span className="mt-src">{m.code}</span>}{m.quoteLabel && <span className="mt-src">{m.quoteLabel}</span>}</span>
             <span className="mt-last">{fmtNum(m.perf.last, decFor(m))}</span>
             <span className={`mt-chg ${pn(m.perf.d1)}`}>{m.perf.chgUnit === 'pb' ? `${sign(m.perf.d1, 0)} pb` : `${sign(m.perf.d1, 2)}%`}</span>
           </a>
         ))}
       </div>
+      {foot && <div className="card-foot"><span>{foot}</span></div>}
     </section>
   );
 }
@@ -648,6 +651,8 @@ export function WorldPanel({ world, countries }) {
             <div className="tv-col">
               <MiniTiles title="Commodities" items={markets.filter((m) => m.group === 'Commodities')} />
               <MiniTiles title="Riesgo y tasas EE.UU." items={[by('^VIX'), by('^IRX'), by('^TNX')].filter(Boolean)} />
+              <MiniTiles title="Sectores EE.UU. (SPDR)" items={markets.filter((m) => m.group === 'Sectores EE.UU. (SPDR)')} sorted codes
+                foot={<>Variación del día de cada ETF Select Sector, de mayor a menor. Valuación de cada sector en Valuación → Sectores. Yahoo Finance.</>} />
             </div>
           </div>
           {world?.charts?.filter((c) => c.id === 'regions').map((c) => (

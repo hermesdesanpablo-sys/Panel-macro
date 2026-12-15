@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.33.1 — 2026-12-15 (Mundo: sectores de EE.UU.)
+- **Mundo**: cuadro "Sectores EE.UU. (SPDR)" debajo de Commodities y Riesgo y tasas, con la variación del día de los 11 ETF Select Sector
+  (los de Valuación → Sectores), ordenados de mayor a menor. También aparecen en el panel "Hoy" y en el rendimiento por grupo. Yahoo Finance.
+- Verificado: `npm test` OK; `npm run build` OK; los 11 con datos reales.
+
 ## 0.33.0 — 2026-12-11 (Ranking: historial de pago como castigo estimado en panel)
 - **El historial de pago deja de ser un pilar (15%)** y pasa a ser un multiplicador del spread justificado: ln s = a + b₁·puntaje + b₂·h, con
   h = Σ 0,5^((año − año del default)/vida media). Pilares: fiscal 25 / composición 25 / externo 20 / institucional 15 (re-ponderados).
