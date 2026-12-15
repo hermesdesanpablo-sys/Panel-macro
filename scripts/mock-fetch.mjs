@@ -60,6 +60,10 @@ const FRED = {
   ...Object.fromEntries([['BAMLH0A0HYM2', 3.2], ['BAMLH0A3HYC', 9], ['BAMLC0A0CM', 0.9], ['BAMLC0A4CBBB', 1.1], ['BAMLEMCBPIOAS', 1.8], ['BAMLEMHBHYCRPIOAS', 3.8]]
     .map(([id, lv]) => [id, () => walk(lv, 1100, 0.01)])),
   BAA10Y: () => walk(1.8, 3000, 0.005),
+  ...Object.fromEntries([['SOFR', 4.14], ['SOFR99', 4.22], ['EFFR', 4.14], ['IORB', 4.15], ['DCPF3M', 4.38], ['DTB3', 4.26], ['RPONTTLD', 0.01], ['RRPONTSYD', 50]]
+    .map(([id, lv]) => [id, () => walk(lv, 1200, 0.002)])),
+  WRESBAL: () => walk(3000000, 400, 0.01),
+  WTREGEN: () => walk(850000, 400, 0.01),
   ...Object.fromEntries([['NFCI', -0.4], ['ANFCI', -0.4], ['STLFSI4', -0.5], ['THREEFYTP10', 0.6], ['DFII10', 2], ['T10YIE', 2.2]].map(([id, lv]) => [id, () => walk(lv, 3000, 0.002)])),
   // India (OCDE vía FRED, mensuales).
   IRSTCI01INM156N: () => walk(5.4, 36, 0.01, 'M'),

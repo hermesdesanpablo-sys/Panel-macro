@@ -2540,7 +2540,7 @@ function MkChg({ v, unit, stress, d = 0 }) {
   if (v == null || !Number.isFinite(v)) return <span className="muted">—</span>;
   const u = unit === 'pb' || unit === '%' ? ' pb' : unit === 'ratio' ? '%' : '';
   const x = unit === '%' ? v * 100 : v;
-  const dd = unit === 'pb' || unit === '%' ? 0 : unit === 'ratio' ? 1 : d;
+  const dd = unit === 'pb' || unit === '%' || unit === 'bn' ? 0 : unit === 'ratio' ? 1 : d;
   const r = Number(x.toFixed(dd)); // el color sigue al número que se ve: "0 pb" sin color
   const cls = !stress || r === 0 ? '' : r > 0 ? 'mk-neg' : 'mk-pos';
   return <span className={cls}>{sign(x, dd)}{u}</span>;
@@ -2554,7 +2554,7 @@ function PctBar({ v, stress }) {
     </span>
   );
 }
-const lastFmt = (r) => (r.unit === 'pb' ? fmtNum(r.last, 0) : r.unit === '%' ? `${fmtNum(r.last, 2)}%` : r.unit === 'idx' ? sign(r.last, 2) : fmtNum(r.last, 2));
+const lastFmt = (r) => (r.unit === 'pb' ? sign(r.last, 0) : r.unit === 'bn' ? fmtNum(r.last, r.last < 10 ? 1 : 0) : r.unit === '%' ? `${fmtNum(r.last, 2)}%` : r.unit === 'idx' ? sign(r.last, 2) : fmtNum(r.last, 2));
 const sinceLbl = (r) => (r.from ? `desde ${r.from.slice(0, 4)}` : '');
 
 function MktTable({ rows, cols = ['d1', 'm1', 'm3', 'y1'], extra }) {
@@ -2677,6 +2677,26 @@ export function MktPanel({ data, state }) {
         {chart('fci', 'Semanal.', 'Fed de Chicago y Fed de St. Louis vía FRED', 'https://fred.stlouisfed.org/series/NFCI')}
         {chart('rates', 'Prima por plazo: modelo Kim-Wright de la Fed. Semanal, 10 años.', 'FRED', 'https://fred.stlouisfed.org/series/THREEFYTP10')}
       </div>
+
+      {data.funding?.length > 0 && (
+        <>
+          <section className="card" id="mkt-funding">
+            <h3>Financiamiento de corto plazo en dólares</h3>
+            <MktTable rows={data.funding} />
+            <div className="card-foot">
+              <span>Spreads en pb contra la tasa que paga la Fed por las reservas (IOER hasta jul-2021, IORB desde entonces): el piso del sistema. Si el repo
+                (SOFR) se pone por encima de ese piso, las reservas empiezan a escasear y los bancos pagan más por fondearse: así arrancó la crisis del repo
+                de sep-2019. Saldos en USD miles de millones. Percentil desde 2018 (comienzo del SOFR). Pasá el mouse sobre cada serie para la explicación.</span>
+              <Source source="Fed de Nueva York y Fed vía FRED" url="https://fred.stlouisfed.org/series/SOFR" />
+            </div>
+          </section>
+          <div className="grid">
+            {chart('funding', `Picos de fin de mes y de trimestre son normales; tensión = picos que se repiten o que no vuelven. Referencia: máximo desde 2018 ${data.sofrPeak ? `${sign(data.sofrPeak.v, 0)} pb el ${fmtDate(data.sofrPeak.d)}` : 'n/d'} (crisis del repo).`, 'Fed de Nueva York vía FRED', 'https://fred.stlouisfed.org/series/SOFR')}
+            {chart('liq', 'Semanal (miércoles).', 'Fed vía FRED', 'https://fred.stlouisfed.org/series/WRESBAL')}
+          </div>
+          {chart('srf', 'Hasta 2021, operaciones temporales de repo de la Fed; desde jul-2021, ventanilla permanente (SRF).', 'Fed de Nueva York vía FRED', 'https://fred.stlouisfed.org/series/RPONTTLD')}
+        </>
+      )}
 
       <section className="card" id="mkt-conc">
         <h3>Amplitud y concentración de la bolsa de EE.UU.</h3>

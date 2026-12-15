@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.34.1 — 2026-12-15 (Mercado: financiamiento de corto plazo en dólares)
+- **Mercado → Financiamiento de corto plazo**: SOFR, SOFR percentil 99 y Fed funds efectiva contra la tasa sobre reservas de la Fed (IOER/IORB, en pb);
+  papel comercial financiero 3 meses − letra 3 meses; uso del repo de la Fed (ventanilla permanente) con días de uso en los últimos 90; saldo del repo
+  inverso (ON RRP), reservas bancarias y cuenta del Tesoro en USD miles de millones. Gráficos: SOFR − IORB (máximo semanal, 3 años; referencia: +315 pb el
+  17-sep-2019), reservas / ON RRP / cuenta del Tesoro desde 2018 y uso del repo de la Fed.
+- Al 15-dic-2026: SOFR −1 pb contra IORB (sin tensión), ON RRP casi vacío (USD 0,3 mil M: no queda colchón de liquidez sobrante), reservas USD 2,99 billones.
+- Verificado: `npm test` OK (spreadOf, weeklyMax, filas y unidades); `npm run build` OK; todas las series con datos reales.
+
 ## 0.34.0 — 2026-12-15 (Solapa Mercado: condiciones de mercado)
 - **Nueva solapa "Mercado"** (después de Noticias; endpoint `?c=mkt`, caché 15 min), todo con FRED y Yahoo:
   - **Crédito corporativo**: OAS ICE BofA de high yield, CCC, grado de inversión, BBB, corporativos emergentes y emergentes HY (pb) + Moody's Baa − Tesoro 10 años
