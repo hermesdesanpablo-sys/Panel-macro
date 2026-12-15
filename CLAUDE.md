@@ -8,7 +8,7 @@ Dashboard macro con un panel por país (Argentina, Brasil, EE.UU., Eurozona, Mé
 **Mundo** (cuadros tipo terminal + panel lateral "Hoy", tendencias y comparativo entre países), una solapa
 **Comparar** (dos países lado a lado), una solapa **Crédito USD** (spread EMBI de América Latina y curvas de los
 bonos soberanos en dólares), una solapa **Sostenibilidad** (tres brechas, deuda/PBI y primario que estabiliza la deuda),
-una solapa **Noticias** (titulares RSS minuto a minuto con filtros), una solapa **Valuación** (subsolapas Países y Sectores de EE.UU.: ratios, P/E contra su historia y flujos de ETF) y una **Agenda** consolidada (económica y política).
+una solapa **Noticias** (titulares RSS minuto a minuto con filtros), una solapa **Mercado** (condiciones de mercado: crédito corporativo, volatilidad implícita, condiciones financieras y amplitud), una solapa **Valuación** (subsolapas Países y Sectores de EE.UU.: ratios, P/E contra su historia y flujos de ETF) y una **Agenda** consolidada (económica y política).
 Dueño: Hermes (renta fija / mercado de capitales, Argentina). Idioma de la UI y de los comentarios: español.
 
 Objetivo de cada panel:
@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise|cot  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise|cot|mkt  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -41,6 +41,7 @@ api/_lib/xlsx.js            Lector mínimo de .xlsx sin dependencias (zlib): rea
 api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Bluesky (Reuters, AP, Unusual Whales); Google Noticias por país; etiquetas por palabras clave; duplicados agrupados
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
+api/_lib/sources/mkt.js     Condiciones de mercado (?c=mkt): spreads ICE BofA y Baa (FRED), volatilidad implícita Cboe/ICE (Yahoo), NFCI/St. Louis/prima por plazo (FRED), RSP/IWM/QQQ vs SPY
 api/_lib/cot.js             CFTC Commitments of Traders: posicionamiento especulativo (monedas, Tesoro, índices, commodities) en Agenda → Posicionamiento (?c=cot)
 api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
 scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
@@ -377,6 +378,15 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - Índice de sorpresas (`surprise.js`): sorpresa = (dato − consenso) / desvío de las sorpresas previas del mismo indicador (≥ 6) o escala por unidad;
   recorte ±3; desempleo y pedidos de subsidio invertidos; sin licitaciones, tasas, reservas ni discursos. Inflación y precios en un índice aparte.
   Índice = promedio ponderado por impacto con vida media de 30 días sobre 90 días, × 33. Historia propia desde el 30-nov-2026.
+
+### Notas de Mercado (condiciones de mercado)
+- Spreads ICE BofA en FRED (BAMLH0A0HYM2, BAMLH0A3HYC, BAMLC0A0CM, BAMLC0A4CBBB, BAMLEMCBPIOAS, BAMLEMHBHYCRPIOAS): **solo 3 años de historia**
+  (licencia de ICE desde 2023), así que su percentil es contra esos 3 años. Historia larga: Moody's Baa − Tesoro 10 años (BAA10Y, desde 2000).
+- Volatilidad (Yahoo, 10 años): ^VIX9D, ^VIX, ^VIX3M, ^VIX6M, ^VVIX, ^SKEW, ^MOVE, ^OVX, ^GVZ. ^VXEEM dejó de publicarse (solo 12 datos): no se usa.
+- Condiciones financieras (FRED, semanales): NFCI, ANFCI, STLFSI4; prima por plazo Kim-Wright THREEFYTP10; DFII10 y T10YIE.
+- Índice propio "Condiciones hoy" (`stressGauge`): promedio de percentiles de Baa, VIX, MOVE, NFCI y St. Louis (todas con ≥10 años); < 33 holgadas,
+  > 67 tensas. Los spreads ICE no entran (ventana de 3 años: el high yield en p98 de 3 años es p7 del Baa desde 2000, 15-dic-2026).
+- Amplitud: cocientes de rendimiento total RSP/SPY, IWM/SPY y QQQ/SPY, base 100 hace 10 años.
 
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,

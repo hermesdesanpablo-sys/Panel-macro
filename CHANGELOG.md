@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.34.0 — 2026-12-15 (Solapa Mercado: condiciones de mercado)
+- **Nueva solapa "Mercado"** (después de Noticias; endpoint `?c=mkt`, caché 15 min), todo con FRED y Yahoo:
+  - **Crédito corporativo**: OAS ICE BofA de high yield, CCC, grado de inversión, BBB, corporativos emergentes y emergentes HY (pb) + Moody's Baa − Tesoro 10 años
+    desde 2000. FRED solo publica 3 años de ICE: el percentil de esos spreads es de 3 años; la historia larga la da el Baa.
+  - **Volatilidad implícita**: VIX 9 días/30 días/3 y 6 meses, VVIX, SKEW, MOVE, OVX y GVZ; curva del VIX hoy y hace un mes; VIX 3M / VIX (invertida = estrés de corto plazo).
+  - **Condiciones financieras**: NFCI y ANFCI (Fed de Chicago), estrés de la Fed de St. Louis, prima por plazo a 10 años (Kim-Wright), tasa real e implícita a 10 años.
+  - **Amplitud**: S&P equiponderado / ponderado (RSP/SPY), Russell 2000 / S&P (IWM/SPY), Nasdaq 100 / S&P (QQQ/SPY).
+  - Cada serie: último, variación a 1 día, 1 y 3 meses y 1 año, percentil en su historia y gráfico de 12 meses. En series de estrés, rojo = más tensión.
+  - **Condiciones hoy** (cálculo propio): promedio de percentiles de Baa, VIX, MOVE, NFCI y St. Louis. Al 15-dic-2026: 59/100, "normales"
+    (VIX p85 y MOVE p66 contra Baa p7: el crédito está tranquilo aunque la volatilidad subió).
+- Verificado: `npm test` OK (percentil, semanas, variaciones, payload); `npm run build` OK; todas las series con datos reales.
+
 ## 0.33.1 — 2026-12-15 (Mundo: sectores de EE.UU.)
 - **Mundo**: cuadro "Sectores EE.UU. (SPDR)" debajo de Commodities y Riesgo y tasas, con la variación del día de los 11 ETF Select Sector
   (los de Valuación → Sectores), ordenados de mayor a menor. También aparecen en el panel "Hoy" y en el rendimiento por grupo. Yahoo Finance.

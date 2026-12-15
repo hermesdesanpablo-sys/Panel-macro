@@ -56,6 +56,11 @@ const SGS = {
 const FRED = {
   ...Object.fromEntries(['DGS1MO', 'DGS3MO', 'DGS6MO', 'DGS1', 'DGS3', 'DGS5', 'DGS7', 'DGS20', 'DGS30'].map((id, i) => [id, () => walk(3.6 + i * 0.12, 20, 0.004)])),
   DFEDTARU: () => steps([4.5, 4.25, 4.0, 3.75], 1100),
+  // Condiciones de mercado (?c=mkt): spreads ICE BofA (3 años en FRED), Baa, índices de condiciones financieras, prima por plazo.
+  ...Object.fromEntries([['BAMLH0A0HYM2', 3.2], ['BAMLH0A3HYC', 9], ['BAMLC0A0CM', 0.9], ['BAMLC0A4CBBB', 1.1], ['BAMLEMCBPIOAS', 1.8], ['BAMLEMHBHYCRPIOAS', 3.8]]
+    .map(([id, lv]) => [id, () => walk(lv, 1100, 0.01)])),
+  BAA10Y: () => walk(1.8, 3000, 0.005),
+  ...Object.fromEntries([['NFCI', -0.4], ['ANFCI', -0.4], ['STLFSI4', -0.5], ['THREEFYTP10', 0.6], ['DFII10', 2], ['T10YIE', 2.2]].map(([id, lv]) => [id, () => walk(lv, 3000, 0.002)])),
   // India (OCDE vía FRED, mensuales).
   IRSTCI01INM156N: () => walk(5.4, 36, 0.01, 'M'),
   INDIR3TIB01STM: () => walk(5.7, 36, 0.01, 'M'),
