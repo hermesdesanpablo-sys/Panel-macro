@@ -3,6 +3,7 @@ import { settle, daysAgo } from '../util.js';
 import { yahooSeries, yahooPrevClose, perf } from '../yahoo.js';
 import { a3Snapshot, a3Dollar, A3_PAGE } from '../a3.js';
 import { bcra, BCRA } from './ar.js';
+import { SECTOR_ETFS } from '../sectors.js';
 
 const G = {
   msci: 'MSCI global (USD)',
@@ -14,6 +15,7 @@ const G = {
   tasas: 'Tasas del Tesoro EE.UU.',
   fx: 'Monedas',
   cmd: 'Commodities',
+  sect: 'Sectores EE.UU. (SPDR)',
 };
 
 // `unit` = '%' para tasas (las variaciones se muestran en pb). Tickers verificados en Yahoo el 18-nov-2026.
@@ -77,6 +79,8 @@ export const WORLD = [
   { group: G.cmd, ticker: 'SI=F', label: 'Plata', cc: 'cmd', code: 'SILVER' },
   { group: G.cmd, ticker: 'HG=F', label: 'Cobre', cc: 'cmd', code: 'COPPER' },
   { group: G.cmd, ticker: 'ZS=F', label: 'Soja', cc: 'cmd', code: 'SOY' },
+  // Los 11 SPDR Select Sector (los mismos de Valuación → Sectores).
+  ...SECTOR_ETFS.map((x) => ({ group: G.sect, ticker: x.id, label: x.name, cc: 'us', code: x.id })),
 ];
 
 /** Corre `tasks` (objeto nombre → fn) con a lo sumo `n` en paralelo, para no gatillar el rate limit de Yahoo. */
