@@ -4,7 +4,7 @@
 // Percentil = posición del último dato dentro de su ventana de historia (0 = el más bajo, 100 = el más alto). En las series de
 // "estrés" (spreads, volatilidad, índices de condiciones financieras) un percentil alto es tensión; en el resto es solo contexto.
 // Los spreads ICE BofA en FRED vienen con solo 3 años de historia (licencia de ICE): la historia larga la da el Baa de Moody's.
-import { settle, iso, valueAt } from '../util.js';
+import { settle, iso, valueAt, prevFriday } from '../util.js';
 import { yahooSeries } from '../yahoo.js';
 import { fred } from './us.js';
 
@@ -78,7 +78,7 @@ export function metric(series, { scale = 1, chg = 'diff', from, stress = false }
   const prev = s.at(-2);
   return {
     last: p.v, date: p.d, prev: prev?.v ?? null, prevDate: prev?.d ?? null,
-    d1: prev ? delta(prev.v) : null, m1: delta(at(30)), m3: delta(at(91)), y1: delta(at(365)),
+    d1: prev ? delta(prev.v) : null, wtd: delta(valueAt(s, prevFriday(p.d))?.v), m1: delta(at(30)), m3: delta(at(91)), y1: delta(at(365)),
     pct: percentile(s, from), from: from || s[0].d, stress,
     spark: weekly(s.filter((x) => x.d >= back(p.d, 365))),
   };

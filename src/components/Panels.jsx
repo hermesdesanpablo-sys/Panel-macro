@@ -2363,7 +2363,7 @@ function ReportSection({ s }) {
                   <tr key={r.code || r.label}>
                     <td className="name">{r.label}</td>
                     <td className="num">{rNum(r.last, r.dec)}{r.lvl}</td>
-                    <td className={`num ${r.chg == null ? 'muted' : pn(r.chg)}`}>{r.chg == null && r.pct != null ? `p${rNum(r.pct, 0)}` : rChg(r.chg, r.unit)}</td>
+                    <td className={`num ${r.chg == null ? 'muted' : pn(r.inv ? -r.chg : r.chg)}`}>{r.chg == null && r.pct != null ? `p${rNum(r.pct, 0)}` : rChg(r.chg, r.unit)}</td>
                   </tr>
                 ))}
               </tbody></table>
