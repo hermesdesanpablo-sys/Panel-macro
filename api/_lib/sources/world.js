@@ -1,5 +1,5 @@
 // Mundo: proxies MSCI (ETFs en USD), índices locales, riesgo, tasas de EE.UU., monedas y commodities vía Yahoo.
-import { settle, daysAgo } from '../util.js';
+import { settle, daysAgo, valueAt, iso } from '../util.js';
 import { yahooSeries, yahooPrevClose, perf } from '../yahoo.js';
 import { a3Snapshot, a3Dollar, A3_PAGE } from '../a3.js';
 import { bcra, BCRA } from './ar.js';
@@ -132,6 +132,11 @@ export default async function world() {
       p.y1 = (p.last - s[0].v) * 100;
       p.chgUnit = 'pb';
     }
+    // Variación de 7 días corridos (la usa el informe semanal): contra el último dato de hace una semana o antes.
+    if (p && s.length > 1) {
+      const b = valueAt(s, iso(new Date(Date.parse(p.date) - 7 * 864e5)))?.v;
+      p.w1 = b == null ? null : w.unit === '%' ? (p.last - b) * 100 : (p.last / b - 1) * 100;
+    }
     // Variación absoluta del día (en la unidad del activo; para tasas, en puntos porcentuales).
     if (p && s.length > 1) p.d1abs = p.last - s[s.length - 2].v;
     const pc = d[`Yahoo cierre anterior ${w.ticker}`];
@@ -149,7 +154,8 @@ export default async function world() {
     const series = [...hist, { d: a3.date, v: a3.last }];
     const p = perf(series) || {};
     Object.assign(ars, {
-      perf: { ...p, last: a3.last, date: a3.date, d1: a3.d1, d1abs: a3.last - a3.prevClose, prevClose: a3.prevClose },
+      perf: { ...p, last: a3.last, date: a3.date, d1: a3.d1, d1abs: a3.last - a3.prevClose, prevClose: a3.prevClose,
+        w1: (() => { const b = valueAt(series, iso(new Date(Date.parse(a3.date) - 7 * 864e5)))?.v; return b ? (a3.last / b - 1) * 100 : null; })() },
       spark: series.filter((_, i) => i % 3 === 0 || i === series.length - 1),
       quoteLabel: a3.label, quoteSource: `${a3.source}; historia: BCRA A3500`, quoteUrl: A3_PAGE,
     });

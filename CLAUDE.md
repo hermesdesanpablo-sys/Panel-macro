@@ -8,7 +8,7 @@ Dashboard macro con un panel por país (Argentina, Brasil, EE.UU., Eurozona, Mé
 **Mundo** (cuadros tipo terminal + panel lateral "Hoy", tendencias y comparativo entre países), una solapa
 **Comparar** (dos países lado a lado), una solapa **Crédito USD** (spread EMBI de América Latina y curvas de los
 bonos soberanos en dólares), una solapa **Sostenibilidad** (tres brechas, deuda/PBI y primario que estabiliza la deuda),
-una solapa **Noticias** (titulares RSS minuto a minuto con filtros), una solapa **Mercado** (condiciones de mercado: crédito corporativo, volatilidad implícita, condiciones financieras y amplitud), una solapa **Valuación** (subsolapas Países y Sectores de EE.UU.: ratios, P/E contra su historia y flujos de ETF) y una **Agenda** consolidada (económica y política).
+una solapa **Noticias** (titulares RSS minuto a minuto con filtros; subsolapa **Informes**: diario y semanal armados con plantillas), una solapa **Mercado** (condiciones de mercado: crédito corporativo, volatilidad implícita, condiciones financieras y amplitud), una solapa **Valuación** (subsolapas Países y Sectores de EE.UU.: ratios, P/E contra su historia y flujos de ETF) y una **Agenda** consolidada (económica y política).
 Dueño: Hermes (renta fija / mercado de capitales, Argentina). Idioma de la UI y de los comentarios: español.
 
 Objetivo de cada panel:
@@ -23,7 +23,7 @@ Objetivo de cada panel:
 ```
 middleware.js               Acceso: exige sesión en todo el sitio (y 401 en /api); /login y /logout. Usuarios en AUTH_PASS_<USUARIO>
 api/_lib/auth.js            Login, hash PBKDF2, cookie de sesión firmada (Web Crypto)
-api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise|cot|mkt  (función serverless Vercel, cache edge 30 min)
+api/country.js              GET /api/country?c=ar|br|us|eu|mx|ca|co|cl|pe|jp|in|world|usd|sust|val|rank|news|cal|pair|pairs|bt|spair|spairs|sbt|surprise|cot|mkt|rep  (función serverless Vercel, cache edge 30 min)
 api/_lib/util.js            HTTP, fechas, series, kpi(), trend(), spreadSeries(), settle()
 api/_lib/yahoo.js           Yahoo Finance: precios, perf, futuros Fed funds (ZQ)
 api/_lib/calendar.js        Reuniones de bancos centrales + publicaciones de IPC/PIB con fecha oficial (estático; revisar cada semestre)
@@ -42,6 +42,8 @@ api/_lib/sources/news.js    Noticias: ~30 feeds RSS públicos + cuentas de Blues
 api/_lib/sources/cal.js     Calendario económico de la semana: consenso y anterior (Forex Factory) + dato real de EE.UU. (FRED) + licitaciones (TreasuryDirect); impacto propio (IMPACT_UP)
 api/_lib/myfxbook.js        Myfxbook (RSS del día): dato real, consenso faltante, impacto y eventos de AL/India; emparejado con Forex Factory; guardado por día
 api/_lib/sources/mkt.js     Condiciones de mercado (?c=mkt): spreads ICE BofA y Baa (FRED), volatilidad implícita Cboe/ICE (Yahoo), NFCI/St. Louis/prima por plazo (FRED), financiamiento de corto plazo (SOFR − IORB, repo de la Fed, reservas), RSP/IWM/QQQ vs SPY
+api/_lib/report.js          Informes diario y semanal con plantillas (buildDaily, buildWeekly, toText) y endpoint ?c=rep (lee la rama `data`)
+scripts/report.mjs          Arma los informes y los guarda en la rama `data`; lo corre .github/workflows/report.yml (lun–vie 11:40 UTC)
 api/_lib/cot.js             CFTC Commitments of Traders: posicionamiento especulativo (monedas, Tesoro, índices, commodities) en Agenda → Posicionamiento (?c=cot)
 api/_lib/surprise.js        Índice de sorpresas económicas por moneda (actividad e inflación) con la historia de la rama `data` (?c=surprise)
 scripts/snapshot.mjs        Fotos diarias (calendario con dato y consenso; P/E por ETF) → rama `data`; lo corre .github/workflows/snapshot.yml
@@ -392,6 +394,14 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   operaciones temporales hasta 2021, ventanilla permanente SRF después; sin percentil, se cuentan días con uso en 90), ON RRP (RRPONTSYD),
   reservas (WRESBAL) y cuenta del Tesoro (WTREGEN) en USD miles de millones. Gráficos con máximo semanal (`weeklyMax`) para no esconder picos.
   No entra en "Condiciones hoy" (historia desde 2018, no 10 años).
+
+### Notas de Informes (Noticias → Informes)
+- Sin IA (Hermes eligió plantillas el 17-dic-2026; con IA haría falta una clave de la API de Anthropic, que se paga aparte de claude.ai).
+- `scripts/report.mjs` llama a los adaptadores world, news, cal, mkt y usd + futuros de Yahoo (`FUTURES` en report.js) y escribe en la rama `data`:
+  `informes/diario/AAAA-MM-DD.json`, `informes/semanal/AAAA-MM-DD.json` (viernes) e `informes/index.json`. Cada diario guarda una foto (`snap`: cotizaciones,
+  índice de condiciones, spreads, VIX/MOVE, EMBI y titulares de alto impacto) que usa el semanal: titulares de la semana y cambio contra hace una semana.
+- Fechas en hora de Buenos Aires (UTC−3, `arDate`). Umbrales de "Para tener en cuenta" en `buildDaily`. Secreto opcional `FRED_API_KEY` en GitHub Actions.
+- El primer semanal no tiene diarios de la semana: sucesos solo de las últimas 24–48 h y condiciones sin cambio semanal (muestra el percentil).
 
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,

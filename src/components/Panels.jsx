@@ -2198,7 +2198,7 @@ export function RankPanel({ data, state }) {
 }
 
 // ---------- Noticias ----------
-const NEWS_TOPICS = [['all', 'Todo'], ['cb', 'Bancos centrales'], ['data', 'Datos'], ['mkts', 'Mercados'], ['pol', 'Política']];
+const NEWS_TOPICS = [['all', 'Todo'], ['cb', 'Bancos centrales'], ['data', 'Datos'], ['mkts', 'Mercados'], ['pol', 'Política'], ['rep', 'Informes']];
 const NEWS_REGIONS = [
   ['all', 'Todos los países'], ['latam', 'América Latina'], ['ar', 'Argentina'], ['br', 'Brasil'], ['mx', 'México'], ['cl', 'Chile'], ['co', 'Colombia'],
   ['pe', 'Perú'], ['uy', 'Uruguay'], ['ec', 'Ecuador'], ['us', 'EE.UU.'], ['eu', 'Eurozona'], ['gb', 'Reino Unido'], ['ca', 'Canadá'], ['jp', 'Japón'], ['cn', 'China'], ['in', 'India'],
@@ -2250,13 +2250,24 @@ export function NewsPanel({ data }) {
     && (!onlyHigh || i.impact === 'high')
     && (!ql || `${i.title} ${i.summary || ''} ${i.source}`.toLowerCase().includes(ql)));
   let lastDay = null;
+  const topicSeg = (
+    <div className="seg" role="group" aria-label="Tema">
+      {NEWS_TOPICS.map(([k, l]) => <button key={k} className={topic === k ? 'on' : ''} aria-pressed={topic === k} onClick={() => setTopic(k)}>{l}</button>)}
+    </div>
+  );
+  if (topic === 'rep') return (
+    <div className="panel">
+      <section className="card news" id="news">
+        <div className="news-bar">{topicSeg}</div>
+        <ReportsPanel />
+      </section>
+    </div>
+  );
   return (
     <div className="panel">
       <section className="card news" id="news">
         <div className="news-bar">
-          <div className="seg" role="group" aria-label="Tema">
-            {NEWS_TOPICS.map(([k, l]) => <button key={k} className={topic === k ? 'on' : ''} aria-pressed={topic === k} onClick={() => setTopic(k)}>{l}</button>)}
-          </div>
+          {topicSeg}
           <select className="news-select" value={region} onChange={(e) => setRegion(e.target.value)} aria-label="País o región">
             {NEWS_REGIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </select>
@@ -2323,6 +2334,131 @@ export function NewsPanel({ data }) {
           <span>{sources.filter((s) => !s.ok).length ? `No disponibles ahora: ${[...new Set(sources.filter((s) => !s.ok).map((s) => s.label))].join(', ')}` : 'Todas las fuentes respondieron'}</span>
         </div>
       </section>
+    </div>
+  );
+}
+
+// ---------- Informes diario y semanal (Noticias → Informes) ----------
+const rNum = (v, d = 2) => (v == null || !Number.isFinite(v) ? '—' : `${Math.round(v * 10 ** d) < 0 ? '−' : ''}${Math.abs(v).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })}`);
+function rChg(v, unit) {
+  if (v == null || !Number.isFinite(v)) return '—';
+  const d = unit === 'pb' ? 0 : 1, r = Math.round(v * 10 ** d) / 10 ** d;
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d })}${unit === 'pb' ? ' pb' : unit === '%' ? '%' : unit === 'σ' ? ' σ' : ''}`;
+}
+const rDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' });
+const REP_KIND = [['daily', 'Diario'], ['weekly', 'Semanal']];
+
+function ReportSection({ s }) {
+  return (
+    <section className="rep-sec">
+      <h3>{s.title}</h3>
+      {s.lead?.length > 0 && <ul className="rep-list">{s.lead.map((l, i) => <li key={i} className={l.tone ? `t-${l.tone}` : ''}>{l.text}</li>)}</ul>}
+      {s.kind === 'quotes' && (
+        <div className="rep-groups">
+          {s.groups.map((g) => (
+            <div key={g.title} className="rep-group">
+              <div className="rep-gt">{g.title}</div>
+              <table className="tbl rep-tbl"><tbody>
+                {g.rows.map((r) => (
+                  <tr key={r.code || r.label}>
+                    <td className="name">{r.label}</td>
+                    <td className="num">{rNum(r.last, r.dec)}{r.lvl}</td>
+                    <td className={`num ${r.chg == null ? 'muted' : pn(r.chg)}`}>{r.chg == null && r.pct != null ? `p${rNum(r.pct, 0)}` : rChg(r.chg, r.unit)}</td>
+                  </tr>
+                ))}
+              </tbody></table>
+            </div>
+          ))}
+        </div>
+      )}
+      {s.kind === 'list' && (
+        <ul className="rep-list">
+          {s.items.map((i, k) => (
+            <li key={k} className={i.tone ? `t-${i.tone}` : ''}>
+              {i.link ? <a href={i.link} target="_blank" rel="noreferrer">{i.text}</a> : i.text}
+              {i.sub && <span className="muted"> · {i.sub}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {s.kind === 'events' && (!s.items.length ? <div className="muted">{s.empty || 'Sin eventos'}</div> : (
+        <div className="tbl-wrap"><table className="tbl rep-ev">
+          <thead><tr><th className="name">{s.withDate ? 'Día y hora' : 'Hora'}</th><th className="name">Evento</th><th className="num">Dato</th><th className="num">Consenso</th><th className="num">{s.id === 'data' ? 'Sorpresa' : 'Anterior'}</th></tr></thead>
+          <tbody>
+            {s.items.map((e, k) => (
+              <tr key={k}>
+                <td className="muted nowrap">{s.withDate ? `${rDay(e.date)} ` : ''}{e.time || (e.kind === 'pol' ? '' : 's/h')}</td>
+                <td className="name"><span className="cell-flag">{(e.flag || CCY_FLAG_ID[e.ccy]) && <Flag id={e.flag || CCY_FLAG_ID[e.ccy]} />}{e.ccy && e.kind !== 'pol' ? <b>{e.ccy} </b> : null}{e.title}</span></td>
+                <td className={`num ${e.surprise === 'up' ? 'mk-pos' : e.surprise === 'down' ? 'mk-neg' : ''}`}>{e.actual ?? '—'}</td>
+                <td className="num">{e.forecast ?? '—'}</td>
+                <td className="num">{s.id === 'data' ? <span className={pn(e.s)}>{rChg(e.s, 'σ')}</span> : e.previous ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      ))}
+      {s.index?.length > 0 && (
+        <div className="chips rep-idx">
+          <span className="muted">Índice de sorpresas (actividad):</span>
+          {s.index.map((x) => <span key={x.ccy} className="chip"><b>{x.ccy}</b> <span className={pn(x.last)}>{rNum(x.last, 0)}</span>{x.chg != null && <span className="muted"> ({rChg(x.chg, '')} en la semana)</span>}</span>)}
+        </div>
+      )}
+      {s.note && <div className="rep-note muted">{s.note}</div>}
+    </section>
+  );
+}
+
+export function ReportsPanel() {
+  const [kind, setKindS] = useState(() => storedNews('repKind', 'daily'));
+  const setKind = (v) => { setKindS(v); keepNews('repKind', v); };
+  const [data, setData] = useState(null);
+  const [sel, setSel] = useState({});
+  const [err, setErr] = useState(null);
+  const [copied, setCopied] = useState(false);
+  const mock = new URLSearchParams(location.search).has('mock');
+  const load = (k, d) => {
+    setErr(null);
+    const q = k && d ? `&k=${k}&d=${d}` : '';
+    (mock ? import('../mock-data.json').then((m) => m.default.rep) : fetch(`/api/country?c=rep${q}`).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then((j) => { setData((cur) => (cur && k ? { ...cur, [k]: j[k] } : j)); })
+      .catch((e) => setErr(e.message));
+  };
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = (data?.index || []).filter((x) => x.kind === kind);
+  const r = data?.[kind];
+  const pick = (d) => { setSel((s) => ({ ...s, [kind]: d })); load(kind, d); };
+  const copy = () => navigator.clipboard?.writeText(r.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
+  return (
+    <div className="reports">
+      <div className="news-bar">
+        <div className="seg" role="group" aria-label="Tipo de informe">
+          {REP_KIND.map(([k, l]) => <button key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}>{l}</button>)}
+        </div>
+        {list.length > 0 && (
+          <select className="news-select" value={sel[kind] || r?.date || ''} onChange={(e) => pick(e.target.value)} aria-label="Fecha del informe">
+            {list.map((x) => <option key={x.date} value={x.date}>{rDay(x.date)} {x.date.slice(0, 4)}</option>)}
+          </select>
+        )}
+        {r?.text && <button className="chip" onClick={copy} title="Copia el informe como texto para pegar en un chat o un correo">{copied ? 'Copiado' : 'Copiar texto'}</button>}
+        <span className="muted news-count">El diario sale de lunes a viernes cerca de las 9; el semanal, los viernes.</span>
+      </div>
+      {err ? <div className="empty">No se pudieron leer los informes: {err}</div> : !data ? <div className="empty">Cargando…</div> : !r ? (
+        <div className="empty">Todavía no hay informes {kind === 'daily' ? 'diarios' : 'semanales'}. El primero sale {kind === 'daily' ? 'el próximo día hábil a las 9' : 'el viernes a las 9'}.</div>
+      ) : (
+        <article className="report">
+          <h2 className="title">{r.title}</h2>
+          {r.headline && <p className="rep-head">{r.headline}</p>}
+          {r.sections.map((s) => <ReportSection key={s.id} s={s} />)}
+          <div className="card-foot">
+            <span>
+              Armado automáticamente con reglas fijas (sin IA) sobre los datos del panel a las {new Date(r.generatedAt).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}.
+              Noticias: titulares de alto impacto, los que salieron en más medios primero. "Para tener en cuenta" solo aparece si algo se sale de lo normal
+              (futuros ±1%, índices ±3%, monedas ±1,5%, commodities ±4%, tasas ±12 pb, VIX ≥ 25, spreads en percentiles extremos, uso del repo de la Fed, EMBI ±25 pb en el día).
+            </span>
+            {r.missing?.length > 0 && <span>Sin datos de: {r.missing.join(', ')}</span>}
+          </div>
+        </article>
+      )}
     </div>
   );
 }

@@ -500,3 +500,19 @@ details.collapsible[open] > summary { margin-bottom: 12px; }
 .sub-h { font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin: 18px 0 6px; text-transform: uppercase; letter-spacing: .04em; }
 .gauge-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px 28px; }
 .gauge-part { display: grid; grid-template-columns: 1fr auto 64px; align-items: center; gap: 10px; font-size: 13.5px; }
+
+/* Informes (Noticias → Informes) */
+.report { max-width: 1100px; }
+.rep-head { font-size: 15px; font-weight: 600; margin: 4px 0 14px; }
+.rep-sec { margin: 18px 0 6px; }
+.rep-sec h3 { margin: 0 0 8px; }
+.rep-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px 18px; }
+.rep-gt { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+.rep-tbl td { padding-top: 3px; padding-bottom: 3px; }
+.rep-list { margin: 0 0 6px; padding-left: 18px; }
+.rep-list li { margin: 4px 0; line-height: 1.45; }
+.rep-list li.t-warn::marker { color: var(--mk-neg); }
+.rep-ev .nowrap { white-space: nowrap; }
+.rep-idx { margin-top: 8px; align-items: center; }
+.rep-note { font-size: 12px; margin-top: 6px; }
+.rep-ev th.name { text-align: left; }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.35.0 — 2026-12-17 (Informes diario y semanal, con plantillas)
+- **Noticias → Informes** (después de Política): informe **diario** (lunes a viernes, ~9 de Buenos Aires) e informe **semanal** (viernes, aparte), armados
+  con reglas fijas sobre los datos del panel (sin IA). Archivo de informes anteriores por fecha y botón "Copiar texto" (formato para chat o correo).
+  - Diario: cómo abre la rueda (futuros ES/NQ/YM/RTY y T-Note de Yahoo contra el ajuste previo, tasas del Tesoro, Europa en curso, cierre de Asia, monedas,
+    commodities, VIX y bitcoin), titulares de alto impacto de 24 h (los que salieron en más medios primero; sin repetir la misma decisión de tasa ni
+    cotizaciones de rutina), agenda del día (alto impacto, bancos centrales, licitaciones de bonos del Tesoro y política), dato contra consenso de la rueda
+    anterior y "Para tener en cuenta" solo si algo se sale de lo normal (futuros ±1%, índices ±3%, monedas ±1,5%, commodities ±4%, tasas ±12 pb, VIX ≥ 25,
+    spreads en percentiles extremos, SOFR sobre IORB, uso del repo de la Fed, EMBI ±25 pb).
+  - Semanal: variación de 7 días de índices, MSCI, tasas, monedas, commodities, sectores (de mejor a peor) y EMBI; mejores y peores; principales sucesos de la
+    semana (titulares guardados en cada diario); datos contra consenso con sorpresa en desvíos e índice de sorpresas por moneda; condiciones de mercado contra el
+    diario de hace una semana; agenda de la semana próxima.
+- Generación: `scripts/report.mjs` + acción `.github/workflows/report.yml` (11:40 UTC = 8:40 de Buenos Aires, lunes a viernes; también a mano con
+  "Run workflow"). Guarda en la rama `data` (`informes/diario|semanal/AAAA-MM-DD.json`, `informes/index.json`); el panel lee con `?c=rep`.
+  `FRED_API_KEY` como secreto de GitHub Actions es opcional: sin él faltan spreads de crédito y condiciones financieras.
+- Mundo: cada cotización trae la variación de 7 días (`w1`). Las acciones que escriben en la rama `data` comparten grupo de concurrencia.
+- Test: la agenda de Chile puede quedar vacía (calendario 2027 del BCCh sin cargar), como México y Perú.
+- Verificado: `npm test` OK (formato, día hábil, hora de Buenos Aires, titulares repetidos, comparación semanal); `npm run build` OK; los dos informes
+  generados con datos reales el 17-dic-2026 sin fuentes caídas.
+
 ## 0.34.1 — 2026-12-15 (Mercado: financiamiento de corto plazo en dólares)
 - **Mercado → Financiamiento de corto plazo**: SOFR, SOFR percentil 99 y Fed funds efectiva contra la tasa sobre reservas de la Fed (IOER/IORB, en pb);
   papel comercial financiero 3 meses − letra 3 meses; uso del repo de la Fed (ventanilla permanente) con días de uso en los últimos 90; saldo del repo

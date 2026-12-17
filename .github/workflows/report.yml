@@ -1,0 +1,66 @@
+# Informes diario (lunes a viernes) y semanal (viernes), armados con plantillas. Guarda JSON en la rama `data` (Vercel no la despliega).
+# 11:40 UTC = 8:40 de Buenos Aires: GitHub suele demorar los horarios programados entre 5 y 20 minutos, así queda listo cerca de las 9.
+# FRED_API_KEY es opcional (secreto del repo en Settings → Secrets and variables → Actions): sin ella faltan los spreads de crédito.
+name: Informes diario y semanal
+
+on:
+  schedule:
+    - cron: '40 11 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      which:
+        description: 'Qué informe armar'
+        type: choice
+        options: [auto, daily, weekly, both]
+        default: auto
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-branch
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Código (main)
+        uses: actions/checkout@v4
+
+      - name: Rama de datos
+        run: |
+          git fetch origin data || true
+          if git rev-parse --verify origin/data >/dev/null 2>&1; then
+            git worktree add data-branch origin/data
+            cd data-branch && git checkout -B data
+          else
+            git worktree add --detach data-branch
+            cd data-branch && git checkout --orphan data && git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Informes
+        env:
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          WHICH: ${{ inputs.which }}
+        run: |
+          if [ -z "$WHICH" ] || [ "$WHICH" = "auto" ]; then node scripts/report.mjs data-branch; else node scripts/report.mjs data-branch "$WHICH"; fi
+
+      - name: Guardar
+        working-directory: data-branch
+        run: |
+          git config user.name "panel-macro-bot"
+          git config user.email "panel-macro-bot@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "Informes $(date -u +%Y-%m-%dT%H:%M)Z"
+          for i in 1 2 3; do git push origin data && exit 0; git pull --rebase origin data; done
+          exit 1

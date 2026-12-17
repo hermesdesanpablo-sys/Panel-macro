@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: snapshot
+  group: data-branch
   cancel-in-progress: false
 
 jobs:
