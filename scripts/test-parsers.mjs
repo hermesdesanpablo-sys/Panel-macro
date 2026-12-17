@@ -745,6 +745,11 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.equal(R.fmt(-1234.5, 1), '−1.234,5');
   assert.equal(R.prevBizDay('2026-12-14'), '2026-12-11', 'lunes → viernes');
   assert.equal(R.arDate('2026-12-17T02:00:00Z'), '2026-12-16', 'hora de Buenos Aires');
+  const { prevFriday } = await import('../api/_lib/util.js');
+  assert.equal(prevFriday('2026-12-17'), '2026-12-11', 'jueves → viernes de la semana pasada');
+  assert.equal(prevFriday('2026-12-18'), '2026-12-11', 'viernes → viernes anterior');
+  assert.equal(prevFriday('2026-12-14'), '2026-12-11', 'lunes → viernes anterior');
+  assert.equal(prevFriday('2026-12-19'), '2026-12-18', 'sábado → ese viernes');
   const now = new Date();
   const futures = R.FUTURES.map((f, i) => ({ ...f, last: 100 + i, prev: 99 + i, time: now.toISOString() }));
   const inputs = { world: out.world, news: out.news, cal: out.cal, mkt: out.mkt, usd: out.usd, futures, now };
@@ -763,7 +768,10 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   const moves = w.sections.find((x) => x.id === 'moves');
   if (!moves?.groups.find((g) => g.title === 'Índices')?.rows.every((r) => r.chg != null)) problems2('informe semanal: índices sin variación de 7 días');
   const cond = w.sections.find((x) => x.id === 'conditions');
-  if (out.mkt?.credit?.length && Math.abs(cond.groups[0].rows.find((r) => r.code === 'hy').chg - 20) > 1e-9) problems2('informe semanal: cambio del high yield contra el diario de hace una semana');
+  const hyRow = cond.groups[0].rows.find((r) => r.code === 'hy');
+  if (out.mkt?.credit?.length && (hyRow.chg == null || !hyRow.inv)) problems2('informe semanal: cambio del high yield contra el viernes (y en rojo si sube)');
+  if (!moves.groups.find((g) => g.title.startsWith('Riesgo soberano'))?.rows.every((r) => r.inv)) problems2('informe semanal: EMBI sin colores invertidos');
+  assert.equal(w.from, prevFriday(R.arDate(now.toISOString())), 'semanal: base en el viernes anterior');
   if (!w.sections.find((x) => x.id === 'next')) problems2('informe semanal: sin semana próxima');
   // Titulares repetidos: misma decisión de tasa del mismo banco central, redactada distinto, cuenta una vez.
   const t = now.toISOString();

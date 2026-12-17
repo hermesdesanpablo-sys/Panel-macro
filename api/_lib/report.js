@@ -2,7 +2,7 @@
 // Los genera scripts/report.mjs (acción programada .github/workflows/report.yml, lunes a viernes 8:40 de Buenos Aires; el semanal, los viernes)
 // y los guarda en la rama `data`: informes/diario/AAAA-MM-DD.json, informes/semanal/AAAA-MM-DD.json e informes/index.json.
 // El panel los lee con el endpoint `rep` (Noticias → Informes).
-import { getJson, valueAt, iso } from './util.js';
+import { getJson, valueAt, iso, prevFriday } from './util.js';
 import { similarity } from './sources/news.js';
 import { POLITICAL_EVENTS, politicalEvents } from './calendar.js';
 import { scoreSurprises, surpriseIndex, DATA_RAW } from './surprise.js';
@@ -42,6 +42,7 @@ export function fmtChg(v, unit = '%') {
 const AR_MS = 3 * 3600e3;
 export const arDate = (t) => new Date(Date.parse(t) - AR_MS).toISOString().slice(0, 10);
 export const arTime = (t) => new Date(Date.parse(t) - AR_MS).toISOString().slice(11, 16);
+const shortDate = (d) => `${d.slice(8, 10)}-${d.slice(5, 7)}`;
 const addDays = (d, n) => iso(new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5));
 const DOW = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -55,7 +56,7 @@ export function prevBizDay(d) {
 
 // ---------- Piezas comunes ----------
 const byCode = (world) => new Map((world?.markets || []).map((r) => [r.code, r]));
-/** Fila de cotización desde Mundo: variación del día (`d1`) o de 7 días (`w1`); tasas en pb. */
+/** Fila de cotización desde Mundo: variación del día (`d1`) o de la semana (`wtd`, contra el cierre del viernes anterior); tasas en pb. */
 function wrow(W, code, k = 'd1', label) {
   const r = W.get(code);
   if (!r?.perf || !Number.isFinite(r.perf.last)) return null;
@@ -211,39 +212,41 @@ export function buildDaily({ world, futures = [], news, cal, mkt, usd, now = new
  */
 export function buildWeekly({ world, news, cal, mkt, usd, dailies = [], calArchive = [], now = new Date() }) {
   const date = arDate(now.toISOString());
-  const from = addDays(date, -7);
+  const from = prevFriday(date); // base de todas las variaciones: cierre del viernes anterior
   const W = byCode(world);
   const sections = [];
   const missing = [];
   if (!W.size) missing.push('cotizaciones de Mundo');
-  const weekAgo = [...dailies].filter((r) => r.date <= from).sort((a, b) => (a.date < b.date ? 1 : -1))[0] || null;
+  // Primer diario después del viernes base (el del lunes a la mañana): su foto refleja el cierre del viernes.
+  const weekAgo = [...dailies].filter((r) => r.date > from && r.date < date).sort((a, b) => (a.date < b.date ? -1 : 1))[0] || null;
 
-  // Cómo se movió el mercado (7 días corridos).
-  const sect = rows(W, (world?.markets || []).filter((r) => /Sectores/.test(r.group)).map((r) => r.code), 'w1').sort((a, b) => (b.chg ?? -1e9) - (a.chg ?? -1e9));
+  // Cómo se movió el mercado (contra el cierre del viernes anterior).
+  const sect = rows(W, (world?.markets || []).filter((r) => /Sectores/.test(r.group)).map((r) => r.code), 'wtd').sort((a, b) => (b.chg ?? -1e9) - (a.chg ?? -1e9));
   const embiRows = (usd?.embi?.countries || []).filter((c) => !c.stale && ['latam', 'global', 'ar', 'br', 'cl', 'co', 'mx', 'pe', 'uy', 'ec'].includes(c.id)).map((c) => {
     const ds = usd.embi.dates, vs = c.values;
-    const idx = ds.findLastIndex((d, i) => d <= addDays(c.date, -7) && vs[i] != null);
-    return { label: c.name || c.id, code: c.id, cc: c.flag || c.id, last: c.last, dec: 0, unit: 'pb', lvl: ' pb', chg: idx >= 0 ? c.last - vs[idx] : null, date: c.date };
+    const idx = ds.findLastIndex((d, i) => d <= prevFriday(c.date) && vs[i] != null);
+    // inv: en un spread subir es peor (rojo).
+    return { label: c.name || c.id, code: c.id, cc: c.flag || c.id, last: c.last, dec: 0, unit: 'pb', lvl: ' pb', chg: idx >= 0 ? c.last - vs[idx] : null, date: c.date, inv: true };
   });
   const groups = [
-    { title: 'Índices', rows: rows(W, ['SPX', 'IXIC', 'DJI', 'RUT', 'SX5E', 'DAX', 'UKX', 'NI225', 'HSI', '000001', 'IBOV', 'MEXBOL', 'TSX'], 'w1') },
-    { title: 'MSCI (USD)', rows: rows(W, ['ACWI', 'URTH', 'EEM', 'ILF', 'EWZ', 'EWW', 'ARGT', 'ECH', 'COLO', 'EPU'], 'w1') },
-    { title: 'Tasas del Tesoro', rows: rows(W, ['US3M', 'US05Y', 'US10Y', 'US30Y'], 'w1') },
-    { title: 'Monedas', rows: rows(W, ['DXY', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCNY', 'USDBRL', 'USDMXN', 'USDCLP', 'USDCOP', 'USDPEN', 'USDARS'], 'w1') },
-    { title: 'Commodities', rows: rows(W, ['BRENT', 'WTI', 'GOLD', 'SILVER', 'COPPER', 'SOY'], 'w1') },
+    { title: 'Índices', rows: rows(W, ['SPX', 'IXIC', 'DJI', 'RUT', 'SX5E', 'DAX', 'UKX', 'NI225', 'HSI', '000001', 'IBOV', 'MEXBOL', 'TSX'], 'wtd') },
+    { title: 'MSCI (USD)', rows: rows(W, ['ACWI', 'URTH', 'EEM', 'ILF', 'EWZ', 'EWW', 'ARGT', 'ECH', 'COLO', 'EPU'], 'wtd') },
+    { title: 'Tasas del Tesoro', rows: rows(W, ['US3M', 'US05Y', 'US10Y', 'US30Y'], 'wtd') },
+    { title: 'Monedas', rows: rows(W, ['DXY', 'EURUSD', 'GBPUSD', 'USDJPY', 'USDCNY', 'USDBRL', 'USDMXN', 'USDCLP', 'USDCOP', 'USDPEN', 'USDARS'], 'wtd') },
+    { title: 'Commodities', rows: rows(W, ['BRENT', 'WTI', 'GOLD', 'SILVER', 'COPPER', 'SOY'], 'wtd') },
     { title: 'Sectores de EE.UU. (de mejor a peor)', rows: sect },
     { title: 'Riesgo soberano (EMBI, pb)', rows: embiRows },
   ].filter((g) => g.rows.length);
 
   const hl = [];
-  const g = (c) => wrow(W, c, 'w1');
+  const g = (c) => wrow(W, c, 'wtd');
   for (const [c, l] of [['SPX', 'S&P 500'], ['IXIC', 'Nasdaq'], ['SX5E', 'Euro Stoxx'], ['EEM', 'Emergentes']]) { const r = g(c); if (r?.chg != null) hl.push(`${l} ${fmtChg(r.chg)}`); }
   const t10 = g('US10Y'); if (t10?.chg != null) hl.push(`UST 10Y ${fmtChg(t10.chg, 'pb')} a ${fmt(t10.last, 2)}%`);
   for (const [c, l] of [['DXY', 'DXY'], ['BRENT', 'Brent'], ['GOLD', 'Oro']]) { const r = g(c); if (r?.chg != null) hl.push(`${l} ${fmtChg(r.chg)}`); }
   const latam = embiRows.find((r) => r.code === 'latam'); if (latam?.chg != null) hl.push(`EMBI América Latina ${fmtChg(latam.chg, 'pb')}`);
 
   // Mejores y peores (índices y MSCI por país).
-  const pool = [...(groups.find((x) => x.title === 'Índices')?.rows || []), ...rows(W, (world?.markets || []).filter((r) => /MSCI por país/.test(r.group)).map((r) => r.code), 'w1')].filter((r) => r.chg != null);
+  const pool = [...(groups.find((x) => x.title === 'Índices')?.rows || []), ...rows(W, (world?.markets || []).filter((r) => /MSCI por país/.test(r.group)).map((r) => r.code), 'wtd')].filter((r) => r.chg != null);
   const sorted = [...pool].sort((a, b) => b.chg - a.chg);
   const fmtList = (l) => l.map((r) => `${r.label} ${fmtChg(r.chg)}`).join(', ');
   const movers = sorted.length >= 6 ? [
@@ -251,10 +254,10 @@ export function buildWeekly({ world, news, cal, mkt, usd, dailies = [], calArchi
     { text: `Peores: ${fmtList(sorted.slice(-3).reverse())}.`, tone: 'down' },
   ] : [];
   if (sect.length >= 2) movers.push({ text: `Sectores: arriba ${sect[0].label} (${fmtChg(sect[0].chg)}), abajo ${sect.at(-1).label} (${fmtChg(sect.at(-1).chg)}).` });
-  if (groups.length) sections.push({ id: 'moves', title: 'Cómo se movió el mercado', kind: 'quotes', groups, lead: movers, note: 'Variación de 7 días corridos al último precio (tasas y EMBI en pb).' });
+  if (groups.length) sections.push({ id: 'moves', title: 'Cómo se movió el mercado', kind: 'quotes', groups, lead: movers, note: `Variación del último precio contra el cierre del viernes ${shortDate(from)} (tasas y EMBI en pb).` });
 
   // Principales sucesos: titulares de alto impacto de la semana (los guardados en cada diario + los de hoy).
-  const weekNews = [...dailies.filter((r) => r.date > from).flatMap((r) => r.snap?.news || []), ...(news ? hotNews(news, now.getTime() - 7 * 864e5) : [])]
+  const weekNews = [...dailies.filter((r) => r.date > from).flatMap((r) => r.snap?.news || []), ...(news ? hotNews(news, Date.parse(`${from}T23:59:59-03:00`)) : [])]
     .filter((n) => arDate(n.time) > from);
   const top = dedupeNews(weekNews).slice(0, 6);
   if (top.length) sections.push({ id: 'events', title: 'Principales sucesos', kind: 'list', items: top.map((n) => ({ ...n, sub: [longDate(arDate(n.time)).split(' de ').slice(0, 1)[0], n.source, n.nsrc > 1 ? `en ${n.nsrc} medios` : null].filter(Boolean).join(' · ') })) });
@@ -273,21 +276,20 @@ export function buildWeekly({ world, news, cal, mkt, usd, dailies = [], calArchi
     note: 'Sorpresa = (dato − consenso) en desvíos de las sorpresas previas del mismo indicador. Índice de sorpresas de actividad por moneda (positivo = datos mejores que lo esperado) y su cambio en la semana.',
   });
 
-  // Condiciones de mercado: hoy contra la foto del diario de hace una semana.
+  // Condiciones de mercado: último dato contra el del viernes anterior (series de FRED y Cboe).
   if (mkt) {
-    const prevM = weekAgo?.snap?.mkt || {};
     const cond = [
       ['hy', mkt.credit, 'Spread high yield', 'pb', 0], ['baa', mkt.credit, 'Spread Baa', 'pb', 0], ['em', mkt.credit, 'Corporativos emergentes', 'pb', 0],
       ['vix', mkt.vol, 'VIX', 'pts', 1], ['move', mkt.vol, 'MOVE', 'pts', 1], ['nfci', mkt.fci, 'NFCI', 'pts', 2],
     ].map(([k, arr, label, unit, dec]) => {
       const x = mktRow(arr, k);
-      return x && { label, code: k, last: x.last, dec, unit, lvl: unit === 'pb' ? ' pb' : '', chg: prevM[k] != null ? x.last - prevM[k] : null, pct: x.pct };
+      return x && { label, code: k, last: x.last, dec, unit, lvl: unit === 'pb' ? ' pb' : '', chg: x.wtd ?? null, pct: x.pct, inv: true };
     }).filter(Boolean);
     const gNow = mkt.gauge?.value, gPrev = weekAgo?.snap?.gauge;
     sections.push({
       id: 'conditions', title: 'Condiciones de mercado', kind: 'quotes', groups: [{ title: 'Crédito y volatilidad', rows: cond }],
-      lead: gNow != null ? [{ text: `Índice de condiciones: ${fmt(gNow, 0)}/100, ${mkt.gauge.label.toLowerCase()}${gPrev != null ? ` (hace una semana ${fmt(gPrev, 0)})` : ''}.` }] : [],
-      note: weekAgo ? `Cambio contra el informe diario del ${weekAgo.date}.` : 'Sin informe diario de hace una semana para comparar todavía.',
+      lead: gNow != null ? [{ text: `Índice de condiciones: ${fmt(gNow, 0)}/100, ${mkt.gauge.label.toLowerCase()}${gPrev != null ? ` (el viernes ${shortDate(from)}: ${fmt(gPrev, 0)})` : ''}.` }] : [],
+      note: `Cambio contra el dato del viernes ${shortDate(from)} (subas en rojo: más tensión).${weekAgo ? '' : ' Índice de condiciones sin foto del viernes para comparar todavía.'}`,
     });
   } else missing.push('condiciones de mercado');
 

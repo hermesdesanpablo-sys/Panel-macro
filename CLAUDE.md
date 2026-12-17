@@ -401,7 +401,9 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   `informes/diario/AAAA-MM-DD.json`, `informes/semanal/AAAA-MM-DD.json` (viernes) e `informes/index.json`. Cada diario guarda una foto (`snap`: cotizaciones,
   índice de condiciones, spreads, VIX/MOVE, EMBI y titulares de alto impacto) que usa el semanal: titulares de la semana y cambio contra hace una semana.
 - Fechas en hora de Buenos Aires (UTC−3, `arDate`). Umbrales de "Para tener en cuenta" en `buildDaily`. Secreto opcional `FRED_API_KEY` en GitHub Actions.
-- El primer semanal no tiene diarios de la semana: sucesos solo de las últimas 24–48 h y condiciones sin cambio semanal (muestra el percentil).
+- Semanal: toda variación contra el cierre del viernes anterior (`prevFriday`; campo `wtd` en Mundo y Mercado), aunque el último dato sea del jueves.
+  Spreads, VIX, MOVE y NFCI con `inv: true` (suba en rojo). El índice de condiciones se compara con la foto del diario del lunes (cierre del viernes).
+- El primer semanal no tiene diarios de la semana: sucesos solo de las últimas 24–48 h.
 
 ### Notas de Noticias
 - Alto impacto (`highImpact` en news.js, ~5% de los titulares): decisión o señal de tasa con etiqueta de banco central, dato con sorpresa,

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.1 — 2026-12-17 (Informe semanal: base en el viernes anterior)
+- Todas las variaciones del semanal (índices, MSCI, tasas, monedas, commodities, sectores, EMBI y condiciones de mercado) van contra el **cierre del
+  viernes anterior** (`prevFriday` en util.js), aunque el último dato sea del jueves. Nuevo campo `wtd` en Mundo (reemplaza a `w1`, 7 días corridos) y en Mercado.
+  Sucesos, sorpresas y cambio del índice de sorpresas también arrancan el viernes anterior; el índice de condiciones se compara con la foto del diario del lunes.
+- EMBI y condiciones de mercado con colores invertidos: suba del spread (o del VIX/MOVE/NFCI) en rojo, baja en verde (`inv` en la fila).
+- Verificado: `npm test` OK, build OK, semanal armado con datos reales (base viernes 11-12).
+
 ## 0.35.0 — 2026-12-17 (Informes diario y semanal, con plantillas)
 - **Noticias → Informes** (después de Política): informe **diario** (lunes a viernes, ~9 de Buenos Aires) e informe **semanal** (viernes, aparte), armados
   con reglas fijas sobre los datos del panel (sin IA). Archivo de informes anteriores por fecha y botón "Copiar texto" (formato para chat o correo).

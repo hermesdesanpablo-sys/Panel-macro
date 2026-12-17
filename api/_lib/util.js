@@ -98,6 +98,13 @@ export function valueAt(series, isoDate) {
   return res;
 }
 
+/** Viernes anterior a la fecha (si la fecha es viernes, el de la semana pasada): base de las variaciones semanales. */
+export function prevFriday(isoDate) {
+  const t = Date.parse(`${isoDate}T12:00:00Z`);
+  const back = ((new Date(t).getUTCDay() - 5 + 7) % 7) || 7;
+  return new Date(t - back * 864e5).toISOString().slice(0, 10);
+}
+
 /** Une varias series en filas {d, k1, k2...} para graficar. */
 export function merge(seriesByKey) {
   const rows = new Map();
