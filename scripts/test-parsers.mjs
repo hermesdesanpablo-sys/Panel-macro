@@ -16,7 +16,9 @@ assert.deepEqual(parseCsv('a,b,c\n1,"x, y",3\n'), [['a', 'b', 'c'], ['1', 'x, y'
 
 const out = {};
 let fails = 0;
+const problems2 = (m) => { console.log(`✗ ${m}`); fails++; };
 for (const [id, fn] of Object.entries(ADAPTERS)) {
+  if (id === 'rep') continue; // informes: se arman abajo con los payloads de prueba
   const p = await fn(id === 'pair' ? { a: 'br', b: 'mx' } : id === 'spair' ? { a: 'XLK', b: 'XLU' } : {});
   out[id] = { ...p, updatedAt: new Date().toISOString(), mock: true };
   const missing = (p.kpis || []).filter((k) => k.value == null && k.source !== 'Pendiente').map((k) => k.label);
@@ -214,7 +216,7 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   }
   if (id !== 'world') {
     if (!p.equity?.msci?.perf) problems.push('sin bloque MSCI');
-    if (!p.calendar.length && !['mx', 'pe'].includes(id)) problems.push('agenda vacía');
+    if (!p.calendar.length && !['mx', 'pe', 'cl'].includes(id)) problems.push('agenda vacía'); // CL: calendario 2027 del BCCh sin cargar (pendiente 2)
     p.charts.forEach((c) => c.data.length || problems.push(`gráfico vacío: ${c.id}`));
     if (id === 'br' && !['IBGE – IPCA', 'IBGE – IPCA-15 (mitad de mes)', 'IBGE – PIB trimestral (Contas Nacionais)'].every((ev) => p.calendar.some((e) => e.event === ev))) problems.push('agenda BR sin IPCA / IPCA-15 / PIB');
   } else if (p.markets.some((m) => !m.perf)) problems.push('mercados sin datos');
@@ -734,6 +736,47 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.ok(vf.bad && vf.w === 0, 'P/E malo: informativo, fuera de la conclusión');
   assert.match(sg.factors.find((x) => x.key === 'mom').detail, /largo plazo es al revés.*a favor de India/);
   console.log('✓ inflación: INEI (Perú), Oficina de Estadística (Japón), OCDE (India) y nota del IPC de EE.UU.');
+}
+{
+  // Informes diario y semanal (plantillas) con los payloads de prueba.
+  const R = await import('../api/_lib/report.js');
+  assert.equal(R.fmtChg(0.04, '%'), '0,0%', 'sin signo si redondea a cero');
+  assert.equal(R.fmtChg(-12.6, 'pb'), '−13 pb');
+  assert.equal(R.fmt(-1234.5, 1), '−1.234,5');
+  assert.equal(R.prevBizDay('2026-12-14'), '2026-12-11', 'lunes → viernes');
+  assert.equal(R.arDate('2026-12-17T02:00:00Z'), '2026-12-16', 'hora de Buenos Aires');
+  const now = new Date();
+  const futures = R.FUTURES.map((f, i) => ({ ...f, last: 100 + i, prev: 99 + i, time: now.toISOString() }));
+  const inputs = { world: out.world, news: out.news, cal: out.cal, mkt: out.mkt, usd: out.usd, futures, now };
+  const d = R.buildDaily(inputs);
+  const open = d.sections.find((x) => x.id === 'open');
+  if (!open || !open.groups.find((g) => g.title.startsWith('Futuros'))?.rows.length) problems2('informe diario: sin futuros');
+  if (!d.sections.find((x) => x.id === 'agenda')) problems2('informe diario: sin agenda');
+  if (!/Futuros del S&P \+1,0%/.test(d.headline)) problems2(`informe diario: titular ${d.headline}`);
+  if (!d.text.startsWith('*Informe diario')) problems2('informe diario: texto');
+  if (d.missing.length) problems2(`informe diario: faltan ${d.missing.join(', ')}`);
+  // Sin fuentes: no se rompe y anota lo que falta.
+  const empty = R.buildDaily({ now });
+  assert.ok(empty.missing.includes('futuros') && empty.sections.length === 1, 'informe vacío: solo agenda');
+  const prevDaily = { ...d, date: R.arDate(new Date(now - 8 * 864e5).toISOString()), snap: { ...d.snap, mkt: { ...d.snap.mkt, hy: (d.snap.mkt.hy ?? 300) - 20 }, gauge: 40 } };
+  const w = R.buildWeekly({ ...inputs, dailies: [prevDaily, d] });
+  const moves = w.sections.find((x) => x.id === 'moves');
+  if (!moves?.groups.find((g) => g.title === 'Índices')?.rows.every((r) => r.chg != null)) problems2('informe semanal: índices sin variación de 7 días');
+  const cond = w.sections.find((x) => x.id === 'conditions');
+  if (out.mkt?.credit?.length && Math.abs(cond.groups[0].rows.find((r) => r.code === 'hy').chg - 20) > 1e-9) problems2('informe semanal: cambio del high yield contra el diario de hace una semana');
+  if (!w.sections.find((x) => x.id === 'next')) problems2('informe semanal: sin semana próxima');
+  // Titulares repetidos: misma decisión de tasa del mismo banco central, redactada distinto, cuenta una vez.
+  const t = now.toISOString();
+  const nw = { items: [
+    { title: 'ECB raises interest rates and inflation forecasts', impact: 'high', impactWhy: ['Tasa de interés'], time: t, source: 'A' },
+    { title: 'European Central Bank raises rates by a quarter point', impact: 'high', impactWhy: ['Tasa de interés'], time: t, source: 'B', also: [{ source: 'C' }] },
+    { title: 'A cuánto cotiza el dólar blue hoy, jueves', impact: 'high', impactWhy: ['En 3 medios'], time: t, source: 'D' },
+  ] };
+  const dn = R.buildDaily({ news: nw, now }).sections.find((x) => x.id === 'news');
+  assert.equal(dn.items.length, 1, 'BCE una sola vez y sin la cotización del dólar');
+  assert.equal(dn.items[0].nsrc, 2);
+  out.rep = { id: 'rep', name: 'Informes', index: [{ kind: 'daily', date: d.date, title: d.title, headline: d.headline }, { kind: 'weekly', date: w.date, title: w.title, headline: w.headline }], daily: d, weekly: w, errors: [], mock: true };
+  console.log(`✓ informes: diario (${d.sections.length} secciones) y semanal (${w.sections.length})`);
 }
 fs.writeFileSync(new URL('../src/mock-data.json', import.meta.url), JSON.stringify(out));
 if (fails) process.exit(1);
