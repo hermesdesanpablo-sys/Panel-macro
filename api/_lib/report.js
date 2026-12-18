@@ -341,10 +341,55 @@ async function rawJson(path) {
 }
 export const REPORT_DIR = { daily: 'informes/diario', weekly: 'informes/semanal' };
 /** Lista de informes y el pedido (`k` = daily | weekly, `d` = AAAA-MM-DD); sin `d`, el último de cada tipo. */
+/** Junta las fuentes de los informes (lo usan la acción programada y el respaldo en vivo del endpoint). */
+export async function gatherInputs(now = new Date(), errors = []) {
+  const { settle } = await import('./util.js');
+  const src = (m) => () => import(m).then((x) => x.default());
+  const got = await settle({
+    world: src('./sources/world.js'), news: src('./sources/news.js'), cal: src('./sources/cal.js'),
+    mkt: src('./sources/mkt.js'), usd: src('./sources/usd.js'),
+    futures: async () => (await Promise.allSettled(FUTURES.map(async (f) => ({ ...f, ...(await yahooQuote(f.ticker)) })))).filter((r) => r.status === 'fulfilled').map((r) => r.value),
+  }, errors);
+  return { ...got, futures: got.futures || [], now };
+}
+
+/** Diarios guardados (para el semanal) y eventos del calendario de los últimos 4 meses, leídos de la rama data. */
+async function weeklyHistory(index, now) {
+  const dates = index.filter((x) => x.kind === 'daily').slice(0, 10).map((x) => x.date);
+  const dailies = (await Promise.all(dates.map((dt) => rawJson(`${REPORT_DIR.daily}/${dt}.json`).catch(() => null)))).filter(Boolean);
+  const months = [...new Set([0, 1, 2, 3].map((k) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - k, 1)).toISOString().slice(0, 7)))];
+  const calArchive = (await Promise.all(months.map((m) => rawJson(`calendar/${m}.json`).catch(() => null)))).flatMap((x) => x || []);
+  return { dailies, calArchive };
+}
+
+/**
+ * Endpoint ?c=rep. Lee los informes guardados en la rama data. Respaldo: GitHub suele demorar horas la acción programada; si en un día hábil,
+ * pasadas las 8:40 de Buenos Aires, todavía no está el informe del día (o el semanal del viernes), lo arma en el momento (`live: true`).
+ */
 export default async function rep({ k, d } = {}) {
   const index = (await rawJson('informes/index.json')) || [];
-  const pick = (kind) => (d && k === kind ? index.find((x) => x.kind === kind && x.date === d) : index.find((x) => x.kind === kind));
-  const [daily, weekly] = await Promise.all(['daily', 'weekly'].map((kind) => { const x = pick(kind); return x ? rawJson(`${REPORT_DIR[kind]}/${x.date}.json`) : null; }));
+  const now = new Date();
+  const today = arDate(now.toISOString());
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  const minAr = ((now.getUTCHours() - 3 + 24) % 24) * 60 + now.getUTCMinutes();
+  const due = (kind) => dow >= 1 && dow <= 5 && minAr >= 8 * 60 + 40 && (kind === 'daily' || dow === 5) && !index.some((x) => x.kind === kind && x.date === today);
+  const wantLive = ['daily', 'weekly'].filter((kind) => due(kind) && (!d || (k === kind && d === today)));
+  const live = {};
+  const errors = [];
+  if (wantLive.length) {
+    const inputs = await gatherInputs(now, errors);
+    if (inputs.world || inputs.news) {
+      if (wantLive.includes('daily')) live.daily = { ...buildDaily(inputs), live: true };
+      if (wantLive.includes('weekly')) live.weekly = { ...buildWeekly({ ...inputs, ...(await weeklyHistory(index, now)) }), live: true };
+    }
+  }
+  const idx = [...Object.values(live).map((r) => ({ kind: r.kind, date: r.date, title: r.title, headline: r.headline, live: true })), ...index];
+  const pick = (kind) => (d && k === kind ? idx.find((x) => x.kind === kind && x.date === d) : idx.find((x) => x.kind === kind));
+  const [daily, weekly] = await Promise.all(['daily', 'weekly'].map((kind) => {
+    const x = pick(kind);
+    if (!x) return null;
+    return x.live ? live[kind] : rawJson(`${REPORT_DIR[kind]}/${x.date}.json`);
+  }));
   for (const r of [daily, weekly]) if (r) delete r.snap;
-  return { id: 'rep', name: 'Informes', index, daily, weekly, errors: [] };
+  return { id: 'rep', name: 'Informes', index: idx, daily, weekly, errors };
 }

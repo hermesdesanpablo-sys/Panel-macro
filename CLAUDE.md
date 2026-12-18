@@ -400,6 +400,8 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
 - `scripts/report.mjs` llama a los adaptadores world, news, cal, mkt y usd + futuros de Yahoo (`FUTURES` en report.js) y escribe en la rama `data`:
   `informes/diario/AAAA-MM-DD.json`, `informes/semanal/AAAA-MM-DD.json` (viernes) e `informes/index.json`. Cada diario guarda una foto (`snap`: cotizaciones,
   índice de condiciones, spreads, VIX/MOVE, EMBI y titulares de alto impacto) que usa el semanal: titulares de la semana y cambio contra hace una semana.
+- Respaldo: GitHub demora la acción programada (a veces horas). Si pasadas las 8:40 de un día hábil falta el informe del día (o el semanal del viernes),
+  `rep()` lo arma en el momento (`live: true`, aviso "Versión provisoria"); cuando la acción lo guarda, se usa el guardado.
 - Fechas en hora de Buenos Aires (UTC−3, `arDate`). Umbrales de "Para tener en cuenta" en `buildDaily`. Secreto opcional `FRED_API_KEY` en GitHub Actions.
 - Semanal: toda variación contra el cierre del viernes anterior (`prevFriday`; campo `wtd` en Mundo y Mercado), aunque el último dato sea del jueves.
   Spreads, VIX, MOVE y NFCI con `inv: true` (suba en rojo). El índice de condiciones se compara con la foto del diario del lunes (cierre del viernes).
