@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.2 — 2026-12-18 (Informes: respaldo en vivo)
+- La acción programada de las 8:40 no corrió a tiempo el 18-dic (GitHub demora los horarios programados, a veces horas: la de fotos llegó a 5 h).
+  Respaldo: el endpoint `?c=rep` arma el informe en el momento si en un día hábil, pasadas las 8:40 de Buenos Aires, todavía no está guardado el
+  del día (o el semanal del viernes), con el aviso "Versión provisoria". `gatherInputs` (report.js) lo comparten el endpoint y `scripts/report.mjs`.
+- Verificado: `npm test` OK, build OK; respaldo probado con datos reales simulando el índice sin el informe del día.
+
 ## 0.35.1 — 2026-12-17 (Informe semanal: base en el viernes anterior)
 - Todas las variaciones del semanal (índices, MSCI, tasas, monedas, commodities, sectores, EMBI y condiciones de mercado) van contra el **cierre del
   viernes anterior** (`prevFriday` en util.js), aunque el último dato sea del jueves. Nuevo campo `wtd` en Mundo (reemplaza a `w1`, 7 días corridos) y en Mercado.

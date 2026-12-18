@@ -5,8 +5,7 @@
 // FRED_API_KEY (secreto de la acción) es opcional: sin ella faltan los spreads de crédito y las condiciones financieras.
 import fs from 'node:fs';
 import path from 'node:path';
-import { settle } from '../api/_lib/util.js';
-import { buildDaily, buildWeekly, FUTURES, yahooQuote, arDate, REPORT_DIR } from '../api/_lib/report.js';
+import { buildDaily, buildWeekly, gatherInputs, arDate, REPORT_DIR } from '../api/_lib/report.js';
 
 const out = process.argv[2] || 'data-snapshot';
 const now = new Date();
@@ -17,16 +16,8 @@ const readJson = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8'
 const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v) + '\n'); };
 
 const errors = [];
-const src = (m) => () => import(m).then((x) => x.default());
-const got = await settle({
-  world: src('../api/_lib/sources/world.js'),
-  news: src('../api/_lib/sources/news.js'),
-  cal: src('../api/_lib/sources/cal.js'),
-  mkt: src('../api/_lib/sources/mkt.js'),
-  usd: src('../api/_lib/sources/usd.js'),
-  futures: async () => (await Promise.allSettled(FUTURES.map(async (f) => ({ ...f, ...(await yahooQuote(f.ticker)) })))).filter((r) => r.status === 'fulfilled').map((r) => r.value),
-}, errors);
-const inputs = { ...got, futures: got.futures || [], now };
+const inputs = await gatherInputs(now, errors);
+const got = inputs;
 const log = [`${errors.length ? `fuentes con error: ${errors.map((e) => e.source).join(', ')}` : 'todas las fuentes OK'}`];
 
 const index = readJson(path.join(out, 'informes', 'index.json'), []);

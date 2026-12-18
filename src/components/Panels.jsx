@@ -2448,6 +2448,7 @@ export function ReportsPanel() {
         <article className="report">
           <h2 className="title">{r.title}</h2>
           {r.headline && <p className="rep-head">{r.headline}</p>}
+          {r.live && <p className="muted">Versión provisoria armada al abrir la página: la tarea programada de las 8:40 todavía no corrió (GitHub suele demorarla). Se actualiza con los datos del momento hasta que se guarde.</p>}
           {r.sections.map((s) => <ReportSection key={s.id} s={s} />)}
           <div className="card-foot">
             <span>
