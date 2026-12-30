@@ -954,6 +954,8 @@ function HoldingsCard({ sectors }) {
               ventas, EBITDA (resultado operativo + amortizaciones; si no hay operativo, antes de impuestos + intereses + amortizaciones), deuda financiera y caja del
               último balance. Capitalización y consenso de Yahoo; si Yahoo no responde se usa su último dato (hasta 10 días).
               {stale.length > 0 && <> Forward de días anteriores: {stale.join(', ')}.</>}
+              {' '}<b>Ojo:</b> el consenso suele ser de EPS ajustado (sin amortización de adquisiciones ni pagos en acciones) y el P/E de 12 meses es contable (GAAP):
+              en empresas con muchas adquisiciones (p.ej. Broadcom) la diferencia entre las dos columnas no es solo crecimiento esperado. Para comparar empresas, usar el forward.
               {' '}Con pérdidas, el P/E queda vacío. La SEC no tiene a todas las empresas al día (p.ej. si falta un trimestre en XBRL el dato de 12 meses queda vacío).
             </span>
             <Source source="SEC EDGAR (XBRL)" url="https://www.sec.gov/search-filings/edgar-application-programming-interfaces" />
