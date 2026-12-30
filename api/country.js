@@ -23,6 +23,7 @@ import bt from './_lib/backtest.js';
 import surprise from './_lib/surprise.js';
 import cot from './_lib/cot.js';
 import rep from './_lib/report.js';
+import hold from './_lib/sources/hold.js';
 import { sectorPair as spair, sectorPairs as spairs, sectorBacktest as sbt } from './_lib/sectors.js';
 import world from './_lib/sources/world.js';
 
@@ -30,7 +31,7 @@ import { politicalEvents } from './_lib/calendar.js';
 import { upcoming } from './_lib/util.js';
 
 // cal: 3 min (Forex Factory pide no bajar su planilla más de un par de veces cada 5 minutos).
-const TTL = { world: 60, news: 60, cal: 180, pair: 900, pairs: 3600, bt: 86400, spair: 900, spairs: 3600, sbt: 86400, surprise: 3600, cot: 21600, mkt: 900, rep: 300, usd: 900, sust: 21600, val: 3600, rank: 3600 };
+const TTL = { world: 60, news: 60, cal: 180, pair: 900, pairs: 3600, bt: 86400, spair: 900, spairs: 3600, sbt: 86400, surprise: 3600, cot: 21600, mkt: 900, rep: 300, hold: 3600, usd: 900, sust: 21600, val: 3600, rank: 3600 };
 
 /** Agrega a la agenda de cada país el calendario político (aparte del tope de 20 eventos económicos). */
 const withPolitics = (id, fn) => async () => {
@@ -59,6 +60,7 @@ export const ADAPTERS = {
   cot,
   mkt,
   rep,
+  hold,
 };
 
 export default async function handler(req, res) {

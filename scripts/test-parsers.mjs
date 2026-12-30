@@ -23,6 +23,16 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   out[id] = { ...p, updatedAt: new Date().toISOString(), mock: true };
   const missing = (p.kpis || []).filter((k) => k.value == null && k.source !== 'Pendiente').map((k) => k.label);
   const problems = [...p.errors.map((e) => `${e.source}: ${e.message}`), ...missing.map((m) => `KPI vacío: ${m}`)];
+  if (id === 'hold') {
+    const hp = [];
+    if (p.etfs.length !== 12 || p.etfs.some((e) => e.top.length !== 10)) hp.push(`hold: ${p.etfs.length} ETF`);
+    if (p.errors.some((e) => !e.soft)) hp.push('hold: errores de la foto deben ser soft');
+    if (!p.etfs.find((e) => e.ticker === 'XLF').top.every((t) => t.financial && t.evEbitda == null)) hp.push('hold: financieras sin EV/EBITDA');
+    console.log(`${hp.length ? '✗' : '✓'} hold: ${p.etfs.length} ETF`);
+    hp.forEach((x) => console.log('    ' + x));
+    fails += hp.length;
+    continue;
+  }
   if (id === 'mkt') {
     if (p.credit.length !== 7 || p.vol.length !== 9 || p.fci.length !== 6 || p.conc.length !== 3) problems.push(`mkt: filas ${p.credit.length}/${p.vol.length}/${p.fci.length}/${p.conc.length}`);
     if (!p.gauge || p.gauge.parts.length !== 5 || p.gauge.value < 0 || p.gauge.value > 100) problems.push('mkt: índice de condiciones');
@@ -785,6 +795,44 @@ for (const [id, fn] of Object.entries(ADAPTERS)) {
   assert.equal(dn.items[0].nsrc, 2);
   out.rep = { id: 'rep', name: 'Informes', index: [{ kind: 'daily', date: d.date, title: d.title, headline: d.headline }, { kind: 'weekly', date: w.date, title: w.title, headline: w.headline }], daily: d, weekly: w, errors: [], mock: true };
   console.log(`✓ informes: diario (${d.sections.length} secciones) y semanal (${w.sections.length})`);
+}
+{
+  // EDGAR: últimos 12 meses, acciones, ratios y forward de Yahoo.
+  const E = await import('../api/_lib/edgar.js');
+  const fact = (start, end, val, form = '10-Q', filed = end) => ({ start, end, val, form, filed });
+  // Año fiscal calendario; dato al 3er trimestre: TTM = 2025 + 9M 2026 − 9M 2025.
+  const rev = [fact('2025-01-01', '2025-12-31', 400, '10-K', '2026-02-01'), fact('2025-01-01', '2025-09-30', 290), fact('2026-01-01', '2026-09-30', 330), fact('2026-07-01', '2026-09-30', 115)];
+  assert.equal(E.ttmOf(rev).val, 440, 'TTM con acumulado del año');
+  const q = [['2025-10-01', '2025-12-31', 10], ['2026-01-01', '2026-03-31', 11], ['2026-04-01', '2026-06-30', 12], ['2026-07-01', '2026-09-30', 13]].map(([a, b, v]) => fact(a, b, v));
+  assert.equal(E.ttmOf(q).val, 46, 'TTM con 4 trimestres');
+  const scale = (k) => rev.map((f) => ({ ...f, val: f.val / k }));
+  const facts = { facts: {
+    'us-gaap': {
+      Revenues: { units: { USD: rev } }, NetIncomeLoss: { units: { USD: scale(10) } },
+      OperatingIncomeLoss: { units: { USD: scale(5) } }, DepreciationAndAmortization: { units: { USD: scale(20) } },
+      CashAndCashEquivalentsAtCarryingValue: { units: { USD: [{ end: '2026-09-30', val: 50, form: '10-Q', filed: '2026-10-30' }] } },
+      LongTermDebt: { units: { USD: [{ end: '2026-09-30', val: 80, form: '10-Q', filed: '2026-10-30' }] } },
+    },
+    dei: { EntityCommonStockSharesOutstanding: { units: { shares: [{ end: '2026-10-20', val: 6, form: '10-Q', filed: '2026-10-30' }, { end: '2026-10-20', val: 4, form: '10-Q', filed: '2026-10-30' }] } } },
+  } };
+  const f = E.fundamentals(facts);
+  assert.equal(f.revenue, 440); assert.equal(f.netIncome, 44); assert.equal(f.ebitda, 88 + 22); assert.equal(f.shares, 10, 'suma de clases');
+  const r = E.ratios({ price: 44, f, fwd: { eps: 5.5, revenue: 500 }, sic: '3571' });
+  assert.equal(r.mcap, 440); assert.equal(r.pe, 10); assert.equal(r.ps, 1); assert.equal(r.peFwd, 8); assert.equal(+r.psFwd.toFixed(3), 0.88);
+  assert.equal(+r.evEbitda.toFixed(3), +((440 + 80 - 50) / 110).toFixed(3), 'EV/EBITDA');
+  assert.equal(E.ratios({ price: 44, f, sic: '6021' }).evEbitda, null, 'banco sin EV/EBITDA');
+  assert.ok(E.ratios({ price: 44, f, sic: '6798' }).evEbitda != null, 'REIT con EV/EBITDA');
+  assert.equal(E.ratios({ price: 44, f: { ...f, netIncome: -5 }, sic: '3571' }).pe, null, 'pérdida → sin P/E');
+  assert.equal(E.ratios({ price: 44, f, sic: '3571', marketCap: 880 }).pe, 20, 'capitalización de Yahoo');
+  const fw = E.forwardNtm([{ period: '0y', endDate: '2027-06-30', eps: 4, revenue: 100 }, { period: '+1y', endDate: '2028-06-30', eps: 6, revenue: 120 }], new Date('2026-12-30T00:00:00Z'));
+  assert.ok(Math.abs(fw.eps - 5) < 0.02 && Math.abs(fw.revenue - 110) < 0.2, 'forward ponderado');
+  const H = E.parseHoldings([['Fund Name:', 'The Technology Select Sector SPDR® Fund'], ['Ticker Symbol:', 'XLK'], ['Holdings:', 'As of 29-Dec-2026'], [],
+    ['Name', 'Ticker', 'Identifier', 'SEDOL', 'Weight', 'Sector', 'Shares Held', 'Local Currency'],
+    ['MICROSOFT CORP', 'MSFT', 'x', 'x', '11.3', '-', '1', 'USD'], ['APPLE INC', 'AAPL', 'x', 'x', '16.4', '-', '1', 'USD'],
+    ['US DOLLAR', '-', '', '', '0.1', '-', '1', 'USD'], ['BERKSHIRE HATHAWAY INC CL B', 'BRK.B', 'x', 'x', '2', '-', '1', 'USD']]);
+  assert.equal(H.asOf, '2026-12-29'); assert.deepEqual(H.items.map((x) => x.ticker), ['AAPL', 'MSFT', 'BRK.B'], 'tenencias por peso, sin caja');
+  assert.equal(E.median([3, 1, null, 2]), 2);
+  console.log('✓ EDGAR: TTM, acciones, ratios, forward y tenencias');
 }
 fs.writeFileSync(new URL('../src/mock-data.json', import.meta.url), JSON.stringify(out));
 if (fails) process.exit(1);

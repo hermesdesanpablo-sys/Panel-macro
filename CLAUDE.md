@@ -32,6 +32,9 @@ api/_lib/sources/<pais>.js  Un adaptador por país. Devuelve el "contrato de pay
 api/_lib/sources/usd.js     Crédito USD: EMBI por país (BCRD) + bonos soberanos en USD (onvista) vs Tesoro (FRED). Payload propio
 api/_lib/sched.js           Cronogramas (cupón escalonado + amortización) de los Globales de Argentina: TIR, duration y vida promedio propias
 api/_lib/usd-bonds.json     Lista de ISINs en USD por emisor (la genera scripts/discover-usd-bonds.mjs)
+api/_lib/edgar.js           10 principales tenencias de SPY y los SPDR (State Street) + ratios por empresa: EDGAR (12 meses) y consenso de Yahoo (forward)
+api/_lib/sources/hold.js    ?c=hold: lee holdings/latest.json de la rama data (lo arma scripts/holdings.mjs, acción holdings.yml lun–vie 21:37 UTC)
+api/_lib/sec-cik.json       Ticker → CIK de la SEC (scripts/discover-cik.mjs; correr si un ETF suma una empresa nueva)
 api/_lib/sources/val.js     Valuación: worldperatio (P/E e historia con desvíos) + MSCI (P/E fwd) + iShares (flujos = Δcuotas × NAV)
 api/_lib/worldpe.js         Lector de worldperatio.com (P/E diario, serie mensual detailPE_data, tabla de estadísticas por ventana)
 api/_lib/msci.js            Lector del factsheet mensual de MSCI (PDF, con unpdf): Div Yld, P/E, P/E Fwd, P/BV
@@ -472,6 +475,18 @@ Leyenda: ✔ = verificado contra la API real. Al 18-nov-2026 se verificaron con 
   `detailPE_data` (Highcharts) y tabla "Last NY" con μ, σ, desvío y lectura (Fair/Overvalued/Expensive/Undervalued/Cheap).
   No tiene Eurozona (se usa Europa) ni ACWI. Su P/E difiere del de MSCI (ETF vs índice, fecha): se muestran ambos.
 - Términos de iShares: datos para uso personal y no comercial.
+
+### Notas de tenencias de ETF (EDGAR)
+- Tenencias: `ssga.com/library-content/products/fund-data/etfs/us/holdings-daily-us-en-<ticker>.xlsx` (encabezado Name, Ticker, Weight…; sin caja ni "-").
+- SEC (`data.sec.gov`, sin clave): `api/xbrl/companyfacts/CIK##########.json` y `submissions/CIK##########.json` (SIC, nombre). User-Agent `MacroMonitor/1.0`:
+  con URL entre paréntesis y sin mail responde 403; `www.sec.gov/files/company_tickers.json` también 403 sin mail → el mapa de CIK se arma con los
+  frames `dei/EntityCommonStockSharesOutstanding` y `us-gaap/Assets` (nombres) y se confirma con los tickers de submissions. Hermes eligió no mandar mail.
+- 12 meses (`ttmOf`): anual si el último período es de cierre de ejercicio; si no, acumulado del año + anual previo − acumulado del año anterior; si no, 4 trimestres.
+  Varias cuentas alternativas: gana la de fecha más reciente (ingresos: a igual fecha, la mayor); si ninguna sola alcanza se combinan (Exxon igual no tiene el anual 2025).
+  EBITDA = operativo + amortizaciones (o antes de impuestos + intereses + amortizaciones). Financieras (SIC 6000–6799 salvo REIT 6798): sin EV/EBITDA.
+- Acciones: portada del último informe (suma de clases); si trae una sola clase o ninguna, promedio diluido del trimestre. Capitalización: Yahoo (`price.marketCap`) si responde.
+- Forward: Yahoo `quoteSummary?modules=earningsTrend,price` con cookie de `fc.yahoo.com` + `getcrumb`. A veces responde "Too Many Requests" (18-dic);
+  el 30-dic respondió 109 de 110. Sin respuesta: último dato guardado hasta 10 días (`stale`). No hay EBITDA forward gratuito.
 
 ### Notas de Valuación – Sectores de EE.UU.
 - State Street (sin clave): `ssga.com/library-content/products/fund-data/etfs/us/spdr-product-data-us-en.xlsx` (una fila por SPDR;

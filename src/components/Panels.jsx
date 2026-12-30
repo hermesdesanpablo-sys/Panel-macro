@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TimeChart, PathChart, Spark, AreaSpark, CurveChart, YearChart, PeBandChart, ScoreSpreadChart, CandleChart } from './Charts.jsx';
 import { fmtNum, fmtDate, fmtMonth, daysUntil, kpiByKey, fmtChg, ARROW, DIR_WORD, GROUPS, chgDir } from '../format.js';
 import { Flag } from './Flag.jsx';
@@ -845,6 +845,126 @@ function HedgeBox({ A, B, hedge, fav }) {
       <span className="muted"> Volatilidad anual {long.name} {fmtNum(vL, 0)}% y {short.name} {fmtNum(vS, 0)}%; correlación {fmtNum(hedge.corr, 2)} ({hedge.weeks} semanas).
       {hedge.corr < 0.5 && ' Con correlación baja la cobertura es imperfecta: el par conserva mucho riesgo propio.'}</span>
     </div>
+  );
+}
+
+// ---------- 10 principales tenencias de cada ETF (EDGAR + Yahoo) ----------
+const HOLD_COLS = [
+  ['peFwd', 'P/E fwd', 'Precio ÷ ganancia por acción esperada de los próximos 12 meses (consenso de Yahoo: año fiscal en curso y próximo, ponderados)'],
+  ['pe', 'P/E 12m', 'Capitalización ÷ resultado neto de los últimos 12 meses (EDGAR)'],
+  ['evEbitda', 'EV/EBITDA 12m', 'Valor de la empresa (capitalización + deuda − caja e inversiones corrientes) ÷ EBITDA de los últimos 12 meses (EDGAR). No hay EBITDA forward gratuito. Sin dato para bancos y aseguradoras'],
+  ['psFwd', 'P/S fwd', 'Capitalización ÷ ventas esperadas de los próximos 12 meses (consenso de Yahoo)'],
+  ['ps', 'P/S 12m', 'Capitalización ÷ ventas de los últimos 12 meses (EDGAR)'],
+];
+/** Celda de ratio: en color si se aparta 15% o más de la mediana de las 10 (verde = más barata). */
+const RatioCell = ({ v, med, bold }) => {
+  if (v == null || !Number.isFinite(v)) return <td className="num muted">—</td>;
+  const dev = med ? v / med - 1 : null;
+  const cls = dev != null && Math.abs(dev) >= 0.15 ? pn(-dev) : '';
+  const txt = fmtNum(v, v >= 100 ? 0 : 1);
+  return <td className={`num ${cls}`} title={dev == null ? undefined : `${dev > 0 ? '+' : ''}${fmtNum(dev * 100, 0)}% contra la mediana de las 10`}>{bold ? <b>{txt}</b> : txt}</td>;
+};
+function HoldingsCard({ sectors }) {
+  const [d, setD] = useState(null);
+  const [err, setErr] = useState(null);
+  const [sel, setSelState] = useState(() => { try { return localStorage.getItem('holdEtf') || 'XLK'; } catch { return 'XLK'; } });
+  const setSel = (v) => { setSelState(v); try { localStorage.setItem('holdEtf', v); } catch { /* sin almacenamiento */ } };
+  const [sort, setSort] = useState({ k: 'weight', dir: -1 });
+  useEffect(() => {
+    const mock = new URLSearchParams(location.search).has('mock');
+    (mock ? import('../mock-data.json').then((m) => m.default.hold) : fetch('/api/country?c=hold').then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.error || r.statusText); return j; }))
+      .then(setD).catch((e) => setErr(e.message));
+  }, []);
+  const E = d?.etfs?.find((e) => e.ticker === sel) || d?.etfs?.[0];
+  const sec = sectors.find((r) => r.ticker === E?.ticker);
+  const val = (r, k) => (r[k] == null || !Number.isFinite(r[k]) ? null : r[k]);
+  const list = E ? [...E.top].sort((a, b) => {
+    if (sort.k === 'name') return sort.dir * a.ticker.localeCompare(b.ticker);
+    const x = val(a, sort.k), y = val(b, sort.k);
+    if (x == null) return 1; if (y == null) return -1;
+    return sort.dir * (x - y);
+  }) : [];
+  const th = (k, label, title, cls = 'num') => (
+    <th className={`${cls} sortable`} title={title} aria-sort={sort.k === k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'}
+      onClick={() => setSort((s) => ({ k, dir: s.k === k ? -s.dir : k === 'weight' || k === 'mcap' ? -1 : 1 }))} style={{ cursor: 'pointer' }}>
+      {label}{sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : ''}
+    </th>
+  );
+  const stale = E?.top.filter((t) => t.fwdStale).map((t) => t.ticker) || [];
+  return (
+    <section className="card" id="sec-holdings">
+      <h3>Las 10 principales tenencias de cada ETF: ratios por empresa</h3>
+      <p className="lead small">
+        Para bajar de un sector barato a las empresas que lo componen. Forward = consenso de analistas de los próximos 12 meses (Yahoo); 12m = últimos
+        12 meses informados a la SEC (EDGAR, 10-K y 10-Q). En color, lo que se aparta 15% o más de la mediana de las 10: <span className="mk-pos">verde</span> más
+        barata, <span className="mk-neg">rojo</span> más cara. Clic en un encabezado para ordenar.
+      </p>
+      {err ? <div className="empty">No se pudo leer la foto de tenencias: {err}</div> : !d ? <div className="empty">Cargando tenencias…</div> : !E ? (
+        <div className="empty">{d.errors?.[0]?.message || 'Sin foto de tenencias todavía'}</div>
+      ) : (
+        <>
+          <div className="seg" role="tablist" aria-label="ETF" style={{ flexWrap: 'wrap', marginBottom: 10 }}>
+            {d.etfs.map((e) => <button key={e.ticker} role="tab" aria-selected={e.ticker === E.ticker} className={e.ticker === E.ticker ? 'on' : ''} onClick={() => setSel(e.ticker)}>{e.ticker}</button>)}
+          </div>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr>
+                  {th('name', 'Empresa', 'Ticker y razón social (SEC)', '')}
+                  {th('weight', 'Peso', 'Peso en el ETF (State Street)')}
+                  {th('mcap', 'Cap. (USD MM)', 'Capitalización bursátil en miles de millones de USD')}
+                  {HOLD_COLS.map(([k, l, t]) => <React.Fragment key={k}>{th(k, l, t)}</React.Fragment>)}
+                  <th className="num" title="Último período informado a la SEC">Últ. balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((t) => (
+                  <tr key={t.ticker}>
+                    <td>
+                      <span className="tkr-badge">{t.ticker}</span>{' '}
+                      {t.edgar ? <a href={t.edgar} target="_blank" rel="noreferrer" title={t.sic || undefined}>{t.name}</a> : t.name}
+                    </td>
+                    <td className="num">{fmtNum(t.weight, 1)}%</td>
+                    <td className="num">{t.mcap == null ? '—' : fmtNum(t.mcap / 1e9, 0)}</td>
+                    {HOLD_COLS.map(([k], i) => (k === 'evEbitda' && t.financial
+                      ? <td key={k} className="num muted" title="Banco o aseguradora: el EV/EBITDA no aplica (la deuda es parte del negocio)">n/a</td>
+                      : <RatioCell key={k} v={t[k]} med={E.median?.[k]} bold={i === 0} />))}
+                    <td className="num muted">{t.fiscalEnd ? fmtDate(t.fiscalEnd) : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tbody className="ref">
+                <tr>
+                  <td><b>Mediana de las 10</b></td><td className="num">{fmtNum(E.top.reduce((s, t) => s + t.weight, 0), 0)}%</td><td className="num">—</td>
+                  {HOLD_COLS.map(([k]) => <td key={k} className="num"><b>{num(E.median?.[k])}</b></td>)}<td />
+                </tr>
+                {sec?.ssga?.peFwd != null && (
+                  <tr>
+                    <td className="muted">ETF completo ({E.ticker}, State Street)</td><td className="num muted">{E.count ? `${E.count} acc.` : ''}</td><td />
+                    <td className="num muted" title="P/E FY1 de State Street: próximo año fiscal, promedio armónico de todas las acciones del fondo">{num(sec.ssga.peFwd)}</td>
+                    <td colSpan={HOLD_COLS.length} />
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="card-foot">
+            <span>
+              Tenencias de State Street al {fmtDate(E.asOf)}; ratios calculados el {fmtDate(d.date)} (cálculo propio, con el cierre del día). EDGAR: resultado neto,
+              ventas, EBITDA (resultado operativo + amortizaciones; si no hay operativo, antes de impuestos + intereses + amortizaciones), deuda financiera y caja del
+              último balance. Capitalización y consenso de Yahoo; si Yahoo no responde se usa su último dato (hasta 10 días).
+              {stale.length > 0 && <> Forward de días anteriores: {stale.join(', ')}.</>}
+              {' '}<b>Ojo:</b> el consenso suele ser de EPS ajustado (sin amortización de adquisiciones ni pagos en acciones) y el P/E de 12 meses es contable (GAAP):
+              en empresas con muchas adquisiciones (p.ej. Broadcom) la diferencia entre las dos columnas no es solo crecimiento esperado. Para comparar empresas, usar el forward.
+              {' '}Con pérdidas, el P/E queda vacío. La SEC no tiene a todas las empresas al día (p.ej. si falta un trimestre en XBRL el dato de 12 meses queda vacío).
+            </span>
+            <Source source="SEC EDGAR (XBRL)" url="https://www.sec.gov/search-filings/edgar-application-programming-interfaces" />
+            <Source source="Yahoo Finance (consenso)" url={`https://finance.yahoo.com/quote/${E.top[0]?.ticker}/analysis`} />
+            <Source source="State Street (tenencias)" url={`https://www.ssga.com/us/en/intermediary/etfs/funds/${E.ticker.toLowerCase()}`} />
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -2018,6 +2138,7 @@ function SectorVal({ data }) {
           <Source source={`${SECTOR_PE_FWD_20Y.source} (promedio 20 años)`} />
         </div>
       </section>
+      <HoldingsCard sectors={rows} />
       <PeHistory rows={rows} label="Sector" refLabel="Referencia" defaultSel="XLK" />
       <FlowsCard funds={rows} label="Sector" refLabel="Referencia" defaultSel={['XLK', 'XLF', 'XLE']}
         title="Flujos de inversores (Select Sector SPDR)" source="State Street: NAV y cuotas diarias" sourceUrl={S.sources?.ssga}
