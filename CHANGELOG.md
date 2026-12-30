@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.36.0 — 2026-12-30 (Valuación: 10 principales tenencias de cada ETF)
+- Valuación → Sectores de EE.UU.: tabla nueva con las 10 principales tenencias de SPY y de los 11 SPDR (State Street, planilla diaria) y sus ratios:
+  P/E y P/S forward (consenso de Yahoo de los próximos 12 meses: año fiscal en curso y próximo ponderados por lo que falta del año), P/E, P/S y EV/EBITDA
+  de los últimos 12 meses (SEC EDGAR, companyfacts XBRL). Color si se aparta ±15% de la mediana de las 10; orden por columna; P/E FY1 del ETF de referencia.
+- `api/_lib/edgar.js` (tenencias, 12 meses = anual o acumulado del año + anual − acumulado previo o 4 trimestres, acciones por clase, EBITDA, deuda/caja,
+  ratios, consenso de Yahoo con cookie + crumb), `scripts/holdings.mjs` + `.github/workflows/holdings.yml` (lun–vie 21:37 UTC → rama data
+  `holdings/latest.json` y `holdings/AAAA.json`), endpoint `?c=hold`. Mapa ticker → CIK en `api/_lib/sec-cik.json` (`scripts/discover-cik.mjs`,
+  499/501 confirmados contra submissions; la lista de tickers de www.sec.gov responde 403 sin mail de contacto).
+- La SEC rechaza un User-Agent con URL o paréntesis sin mail (403): se usa `MacroMonitor/1.0` (Hermes eligió no mandar mail).
+- Verificado con datos reales (30-dic): 110 empresas, 109 con forward. Casos: Alphabet y Berkshire (acciones por clase; capitalización de Yahoo), Lilly
+  (sin resultado operativo → antes de impuestos + intereses), AMD (depreciación + amortización de intangibles), American Tower (ingresos de la cuenta mayor).
+  Sin dato de 12 meses: Exxon (sin anual 2025 ni 1T-2026 en XBRL), Intel y Gilead (pérdidas o sin cuenta). Bancos y aseguradoras sin EV/EBITDA.
+
 ## 0.35.2 — 2026-12-18 (Informes: respaldo en vivo)
 - La acción programada de las 8:40 no corrió a tiempo el 18-dic (GitHub demora los horarios programados, a veces horas: la de fotos llegó a 5 h).
   Respaldo: el endpoint `?c=rep` arma el informe en el momento si en un día hábil, pasadas las 8:40 de Buenos Aires, todavía no está guardado el

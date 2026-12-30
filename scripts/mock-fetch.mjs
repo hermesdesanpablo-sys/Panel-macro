@@ -167,6 +167,9 @@ export async function mockFetch(input, init = {}) {
   const url = new URL(typeof input === 'string' ? input : input.url);
   const u = url.toString();
 
+  // Rama data: foto de tenencias de ETF (formato de scripts/holdings.mjs, números sintéticos).
+  if (url.host === 'raw.githubusercontent.com' && u.endsWith('/holdings/latest.json')) return json(mockHoldings());
+
   // Noticias: RSS sintético por fuente (horas relativas a ahora). FinancialJuice "no responde" para probar fuentes caídas.
   const NEWS_HOSTS = ['feeds.bloomberg.com', 'feeds.content.dowjones.io', 'www.federalreserve.gov', 'www.ecb.europa.eu', 'news.google.com', 'www.financialjuice.com'];
   if (NEWS_HOSTS.includes(url.host)) {
@@ -762,4 +765,23 @@ export async function mockFetch(input, init = {}) {
     return text(`<html>${ev('07', 'Índice de Precios al Consumidor (IPC)')}${ev('07', 'Boletín diario de Precios de Alimentos (SIPSA)')}${ev('17', 'Producto Interno Bruto (PIB)')}${ev('18', 'Indicador de Seguimiento a la Economía (ISE)')}</html>`);
   }
   return new Response('not mocked: ' + u, { status: 404 });
+}
+
+/** Foto sintética de tenencias: 12 ETF × 10 empresas con ratios (algunos n/d, una financiera y un forward viejo). */
+function mockHoldings() {
+  const etfs = {}, companies = {};
+  ['SPY', 'XLK', 'XLF', 'XLV', 'XLY', 'XLC', 'XLI', 'XLP', 'XLE', 'XLU', 'XLRE', 'XLB'].forEach((e, i) => {
+    const top = Array.from({ length: 10 }, (_, k) => ({ ticker: `${e.slice(0, 3)}${String.fromCharCode(65 + k)}`, name: `EMPRESA ${e} ${k + 1} INC`, weight: +(14 - k * 1.2).toFixed(2) }));
+    for (const [k, h] of top.entries()) {
+      const pe = 12 + ((i * 7 + k * 5) % 30), fin = e === 'XLF';
+      companies[h.ticker] = {
+        ticker: h.ticker, cik: 1000 + i * 10 + k, name: h.name.replace(' INC', ' Inc.'), sic: fin ? '6021' : '3571', sicDesc: fin ? 'National Commercial Banks' : 'Electronic Computers',
+        price: 100 + k * 10, f: { end: '2026-09-30', ebitdaHow: 'operativo + amortizaciones' }, fwd: { analysts: 20 + k, asOf: '2026-12-29', stale: k === 9 },
+        financial: fin, r: { mcap: (200 - k * 15) * 1e9, ev: (210 - k * 15) * 1e9, pe: k === 7 ? null : pe, peFwd: pe * 0.85, ps: 2 + k * 0.4, psFwd: 1.8 + k * 0.35, evEbitda: fin ? null : pe * 0.7 },
+      };
+    }
+    const med = (k) => { const v = top.map((h) => companies[h.ticker].r[k]).filter((x) => x != null).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+    etfs[e] = { name: `Fondo ${e}`, asOf: '2026-12-29', count: 60, top, median: Object.fromEntries(['pe', 'peFwd', 'ps', 'psFwd', 'evEbitda'].map((k) => [k, med(k)])) };
+  });
+  return { date: '2026-12-29', generatedAt: '2026-12-29T22:00:00Z', etfs, companies, errors: [{ source: 'EDGAR XLRJ', message: 'sin CIK' }] };
 }
